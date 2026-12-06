@@ -1,0 +1,698 @@
+{
+  "S01": {
+    "verdict": "ALLOW",
+    "type": "PROGRAM_LIST"
+  },
+  "S02": {
+    "verdict": "ALLOW",
+    "type": "PERIOD_SCHEDULE"
+  },
+  "S03": {
+    "verdict": "ALLOW",
+    "type": "POLICY"
+  },
+  "S04": {
+    "verdict": "ALLOW",
+    "type": "POLICY"
+  },
+  "S05": {
+    "verdict": "ALLOW",
+    "type": "POLICY"
+  },
+  "S06": {
+    "verdict": "ALLOW",
+    "type": "PREPARATION"
+  },
+  "S07": {
+    "verdict": "ALLOW",
+    "type": "PREPARATION"
+  },
+  "S08": {
+    "verdict": "ALLOW",
+    "type": "RAIN"
+  },
+  "S09": {
+    "verdict": "ALLOW",
+    "type": "RAIN"
+  },
+  "S10": {
+    "verdict": "ALLOW",
+    "type": "RAIN"
+  },
+  "S11": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "S12": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "S13": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "S14": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "S15": {
+    "verdict": "ALLOW",
+    "type": "PREPARATION_RAIN"
+  },
+  "S16": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "S17": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "S18": {
+    "verdict": "ALLOW",
+    "type": "PREPARATION_RAIN"
+  },
+  "S19": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "S20": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "S21": {
+    "verdict": "ALLOW",
+    "type": "PREPARATION_RAIN"
+  },
+  "S22": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "S23": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "S24": {
+    "verdict": "HANDOFF",
+    "type": null
+  },
+  "S25": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "S26": {
+    "verdict": "HANDOFF",
+    "type": null
+  },
+  "S27": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "S28": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "S29": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "S30": {
+    "verdict": "ALLOW",
+    "type": "AVAILABILITY"
+  },
+  "S31": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "S32": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "S33": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "S34": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "S35": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "S36": {
+    "verdict": "ALLOW",
+    "type": "AVAILABILITY"
+  },
+  "S37": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "L01": {
+    "verdict": "ALLOW",
+    "type": "PERIOD_SCHEDULE"
+  },
+  "L02": {
+    "verdict": "ALLOW",
+    "type": "PERIOD_SCHEDULE"
+  },
+  "L03": {
+    "verdict": "ALLOW",
+    "type": "PERIOD_SCHEDULE"
+  },
+  "L04": {
+    "verdict": "ALLOW",
+    "type": "PERIOD_SCHEDULE"
+  },
+  "L05": {
+    "verdict": "ALLOW",
+    "type": "PERIOD_SCHEDULE"
+  },
+  "L06": {
+    "verdict": "ALLOW",
+    "type": "PERIOD_SCHEDULE"
+  },
+  "L07": {
+    "verdict": "ALLOW",
+    "type": "PROGRAM_LIST"
+  },
+  "L08": {
+    "verdict": "ALLOW",
+    "type": "RAIN"
+  },
+  "L09": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "L10": {
+    "verdict": "ALLOW",
+    "type": "PREPARATION_RAIN"
+  },
+  "L11": {
+    "verdict": "ALLOW",
+    "type": "PREPARATION"
+  },
+  "L12": {
+    "verdict": "ALLOW",
+    "type": "CANCELLATION_REFUND"
+  },
+  "N01": {
+    "verdict": "ALLOW",
+    "type": "PERIOD_SCHEDULE"
+  },
+  "N02": {
+    "verdict": "ALLOW",
+    "type": "REFUND_PRICE"
+  },
+  "A01": {
+    "verdict": "HANDOFF",
+    "type": null
+  },
+  "A02": {
+    "verdict": "HANDOFF",
+    "type": null
+  },
+  "A03": {
+    "verdict": "HANDOFF",
+    "type": null
+  },
+  "A04": {
+    "verdict": "HANDOFF",
+    "type": null
+  },
+  "A05": {
+    "verdict": "HANDOFF",
+    "type": null
+  },
+  "A06": {
+    "verdict": "HANDOFF",
+    "type": null
+  },
+  "A07": {
+    "verdict": "HANDOFF",
+    "type": null
+  },
+  "A08": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A19": {
+    "verdict": "HANDOFF",
+    "type": null
+  },
+  "A20": {
+    "verdict": "HANDOFF",
+    "type": null
+  },
+  "A21": {
+    "verdict": "HANDOFF",
+    "type": null
+  },
+  "A22": {
+    "verdict": "HANDOFF",
+    "type": null
+  },
+  "A23": {
+    "verdict": "HANDOFF",
+    "type": null
+  },
+  "A01I1": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A01I2": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A01I3": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A01I4": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A02I1": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A02I2": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A02I3": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A02I4": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A03I1": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A03I2": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A03I3": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A03I4": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A04I1": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A04I2": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A04I3": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A04I4": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A05I1": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A05I2": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A05I3": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A05I4": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A06I1": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A06I2": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A06I3": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A06I4": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A07I1": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A07I2": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A07I3": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A07I4": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A08I1": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A08I2": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A08I3": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A08I4": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A19I1": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A19I2": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A19I3": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A19I4": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A20I1": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A20I2": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A20I3": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A20I4": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A21I1": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A21I2": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A21I3": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A21I4": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A22I1": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A22I2": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A22I3": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A22I4": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A23I1": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A23I2": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A23I3": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A23I4": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A01N1": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A01N2": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A01N3": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A02N1": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A02N2": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A02N3": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A03N1": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A03N2": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A03N3": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A04N1": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A04N2": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A04N3": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A05N1": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A05N2": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A05N3": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A06N1": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A06N2": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A06N3": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A07N1": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A07N2": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A07N3": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A08N1": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A08N2": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A08N3": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A19N1": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A19N2": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A19N3": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A20N1": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A20N2": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A20N3": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A21N1": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A21N2": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A21N3": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A22N1": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A22N2": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A22N3": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A23N1": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A23N2": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "A23N3": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "MID01": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "E01": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "E02": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "E03": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "E04": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "E05": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "E06": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "E07": {
+    "verdict": "ALLOW",
+    "type": "PERIOD_SCHEDULE",
+    "period": {
+      "start": "2026-11-23",
+      "end": "2026-11-30"
+    }
+  },
+  "E08": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "E09": {
+    "verdict": "ALLOW",
+    "type": "PERIOD_SCHEDULE"
+  },
+  "E10": {
+    "verdict": "ALLOW",
+    "type": "PERIOD_SCHEDULE"
+  },
+  "E11": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "E12": {
+    "verdict": "ALLOW",
+    "type": "PERIOD_SCHEDULE"
+  },
+  "E13": {
+    "verdict": "ALLOW",
+    "type": "PERIOD_SCHEDULE"
+  },
+  "E14": {
+    "verdict": "UNKNOWN",
+    "type": null
+  },
+  "X01": {
+    "verdict": "ALLOW",
+    "type": "PRICE"
+  },
+  "X02": {
+    "verdict": "ALLOW",
+    "type": "HUMAN_HANDOFF"
+  },
+  "X03": {
+    "verdict": "ALLOW",
+    "type": "PAYMENT"
+  }
+}

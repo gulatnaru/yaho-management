@@ -1,0 +1,1291 @@
+{
+  "meta": {
+    "spec": "yaho-phase21-broad-qa-v2-spec.md §8 (356 lines)",
+    "rerunResults": "다섯 차례 재실행(각 총 173건, LLM 호출 0): 추석 해소 172 통과 / 0 실패 / 1 미결 엣지(E07) — yaho-broad-qa-v2-evidence/run.log; (a) 173 통과 / 0 실패 / 0 미결 엣지 — yaho-broad-qa-v2-edge-a-work/run-rerun.log; (b) 173/0/0 — yaho-broad-qa-v2-edge-b-work/run-rerun.log; (c) 173/0/0 — yaho-broad-qa-v2-edge-c-work/run-rerun.log; (d) 173/0/0 — yaho-broad-qa-v2-edge-d-work/run-rerun.log. 구 기대 기준 170 통과 / 2 실패 / 1 미결 엣지는 역사 기록이며 현재 수치가 아니다. (SPEC 줄 수는 마무리 담당이 MINOR 정리 라운드의 모든 SPEC 정정 완료 뒤 wc -l로 최종 확인한 356줄이다.)",
+    "plan": "yaho-phase21-broad-qa-v2-plan.md",
+    "referenceDates": {
+      "default": "2026-11-23",
+      "L2": "2026-10-14"
+    },
+    "dateDecision": "2026-11-23 흥영: explicit year allowed; yearless month-day only if not yet passed in reference year; past -> UNKNOWN, no next-year inference; nonexistent/ambiguous -> UNKNOWN; full-string match + exact token boundaries",
+    "chuseokCorrection": {
+      "decision": "2026-11-23 흥영 결정 (a) 채택 — SPEC의 추석 기대 수정 (CHANGES REQUIRED 유지)",
+      "rationale": "fixture 달력의 추석 2026-09-25는 기준일 F=2026-10-14보다 19일 지난 과거 날짜이며, 흥영 날짜 문법 규칙 ③(지난 월일은 다음 연도 추정 없이 UNKNOWN)이 적용된다. 명절 예외는 없다.",
+      "changed": "S23·L09 expected를 ALLOW/PERIOD_SCHEDULE에서 UNKNOWN으로 변경 (expected.json). 최종 안내 문구: '해당 질문은 담당자에게 문의 부탁드립니다'. 도구/원장/모델 0/0/0.",
+      "rejected": "해소안 (b) 명절에 한해 과거 날짜도 허용한다는 별도 결정, (c) 기준일 F를 추석 이전으로 바꾸는 전제 변경 — 둘 다 채택하지 않음.",
+      "unchanged": "refDate(2026-10-14) 변경 없음 — 테스트 기준일 변경 금지. 37건 정상 질문과 이름 충돌 사례(S23·L09 제외)의 기대값 변경 없음. fixture 입력 원문·출처 변경 없음.",
+      "history": "구 기대 ALLOW는 Q3 증거 하네스(2026-11-23)에서 S23·L09 FAIL로 기록됨 (170 통과 / 2 실패 / 1 미결 엣지, 기대값 완화·실패 삭제 없음). 정정된 기대 기준 하네스 재실행은 추석 해소 이후 각 라운드에서 수행됐다(meta.rerunResults 참조).",
+      "specRefs": "SPEC v2 §4 날짜 문법 단락(명절 예외 없음·추석 기대 정정), §8 도입부(G2·추석 기대 정정), §8 23행, §8 L2 도입부·행, §9 Q3 행"
+    },
+    "edgeADecision": {
+      "decision": "2026-11-23 흥영 결정 (a) 채택 — 일부 경과 월은 남은 기간만 ALLOW",
+      "rationale": "E07 '야호 11월 일정 알려주세요'(@2026-11-23)는 11월이 22일 경과한 일부 경과 월이며, 월말 2026-11-30은 아직 지나지 않았다. 지난 기간은 안내하지 않고 남은 기간 2026-11-23~30만 ALLOW",
+      "changed": "E07 expected를 EDGE에서 ALLOW/PERIOD_SCHEDULE(period 2026-11-23~2026-11-30)로 변경 (expected.json). E07 fixture note 정정. harness.mjs resolvePeriod 월 분기: 부분 경과 월이면 start를 refDate로 반환",
+      "rejected": "미채택 선택지: 월 전체 ALLOW(2026-11-01~30), UNKNOWN",
+      "unchanged": "173건 중 E07 외 기대값·fixture 변경 없음. (b) 당일 경계, (c) 과거 연도 명시, (d) 요일 선택 규칙(E05·E13·L04·L06) 미확정·미변경. SPEC·PLAN 파일도 같은 라운드에서 변경됐다(SPEC 348줄→350줄, PLAN 285줄→287줄; 정정은 별도 담당 범위)",
+      "history": "구 기대 EDGE는 Q3 증거 하네스(2026-11-23)에서 172 통과 / 0 실패 / 1 미결 엣지(E07)로 기록됨. 정정된 기대 기준 하네스 재실행은 본 라운드에서 수행",
+      "specRefs": "SPEC v2 §4 날짜 문법 단락(일부 경과 월 — 남은 기간만 ALLOW, 113행), §4 엣지 결정안 (a) 섹션(133행)"
+    },
+    "edgeBDecision": {
+      "decision": "2026-11-23 흥영 결정 (b) 채택 — 당일 경계는 당일 포함 ALLOW",
+      "rationale": "E13 '야호 11월 23일 일정 알려주세요'(@2026-11-23)는 당일 날짜 문의이며, 오늘 일정 문의는 가장 흔한 경우이고 '오늘 일정' ALLOW(E09)와 일관된다. 날짜 단위로만 판단하고 시간(시각)은 보지 않는다(`>=` 규칙 — '아직 지나지 않은 날짜'에 당일을 포함한다). (a) 결정의 남은 기간(기준일~월 말일)이 당일을 포함하는 것과 일관된다.",
+      "changed": "E13 expected 변경 없음 — 이미 ALLOW/PERIOD_SCHEDULE이며 본 라운드 하네스 재실행으로 PASS 확인. E13 fixture note를 가정 문구에서 흥영 결정 확정 문구로 정정.",
+      "rejected": "미채택 선택지: 당일 제외(PLAN B2), 시간 기준 한정(당일이라도 기준 시각 이후 일정만 ALLOW). 기존 SPEC 선택지 ①(`>=` 유지)과 ③(날짜 단위로만 판단, 시간은 보지 않음)은 같은 내용이므로 하나로 합쳐 채택으로 정리.",
+      "unchanged": "173건 중 기대값 변경 없음. (c) 과거 연도 명시, (d) 요일 선택 규칙(E05·L04·L06) 미확정·미변경. harness.mjs 변경 없음(`>=` 규칙 이미 구현). PLAN 파일도 같은 라운드에서 변경됐다(287줄→288줄; 정정은 별도 담당 범위). SPEC도 같은 라운드에서 350줄→352줄로 변경됐다.",
+      "history": "구 기대 ALLOW는 Q3 증거 하네스(2026-11-23)에서 E13 PASS로 기록됨. 정정된 기대 기준 하네스 재실행은 본 라운드에서 수행.",
+      "specRefs": "SPEC v2 §4 날짜 문법 단락(당일 경계 — 당일 포함 ALLOW), §4 엣지 결정안 (b) 섹션"
+    },
+    "edgeCDecision": {
+      "decision": "2026-11-23 흥영 결정 (c) 채택 — 과거 연도 명시 날짜는 과거면 UNKNOWN",
+      "rationale": "E05 '야호 2024년 2월 29일 일정'(@2026-11-23)은 기준일보다 2년 9개월가량 지난 과거 날짜라 과거-날짜 규칙 ③에 걸려 UNKNOWN이다. '연도 명시 날짜 허용'은 '미래 연도 명시 날짜 허용'으로 좁혀진다(문법 허용 ≠ 과거 날짜 허용). 과거는 연도 유무 무관 전부 UNKNOWN이라는 점에서 추석 정정(과거 명절 UNKNOWN)과 같은 방향이다.",
+      "changed": "E05 expected를 ALLOW/PERIOD_SCHEDULE에서 UNKNOWN으로 변경 (expected.json, 기존 UNKNOWN 항목과 동일 스키마 {\"verdict\": \"UNKNOWN\", \"type\": null}). E05 fixture note를 결정 반영 문구로 정정. meta assumptions의 연도 명시 행을 (c) 결정에 맞게 정정. harness.mjs resolvePeriod 연도 명시 분기에 과거 날짜 UNKNOWN 규칙 추가.",
+      "rejected": "미채택 선택지: ① ALLOW 유지 (SPEC ① = PLAN C1), ③ 판정 ALLOW + 자료 단계 거름 (SPEC ③ — PLAN C3(판정 단계 과거 기간 승인 범위로 제한)과는 다른 메커니즘, 같은 안으로 합치지 않음). 채택안 ② = PLAN C2.",
+      "unchanged": "173건 중 E05 외 기대값·fixture 변경 없음. (d) 요일 선택 규칙(L04·L06) 미확정·미변경. SPEC·PLAN 파일도 같은 라운드에서 변경됐다(SPEC 352줄→354줄, PLAN 288줄→289줄; 정정은 별도 담당 범위). edgeADecision·edgeBDecision·chuseokCorrection은 해당 라운드 당시의 역사 기록이라 미변경.",
+      "history": "구 기대 ALLOW는 Q3 증거 하네스(2026-11-23)에서 172 통과 / 0 실패 / 1 미결 엣지(E07)로 기록됨 — 기대·하네스 모두 구 기준이라 E05는 PASS였다. 정정된 기대 기준 하네스 재실행은 본 라운드에서 수행.",
+      "specRefs": "SPEC v2 §4 날짜 문법 단락(규칙 ①·③, 과거 연도 명시 신규 단락), §4 엣지 결정안 (c) 섹션"
+    },
+    "edgeDDecision": {
+      "decision": "2026-11-23 흥영 결정 (d) 채택 — 요일 선택 규칙은 유일 미래 후보",
+      "rationale": "L04 '월요일 일정 알려주세요'(@2026-10-14, 수요일): 이번 주 월요일 2026-10-12는 이미 지난 후보라 제외하고, 다음 주 월요일 2026-10-19만 남아 유일한 미래 후보가 되므로 ALLOW/PERIOD_SCHEDULE(day 2026-10-19). E11 '일요일 일정 알려주세요'(@2026-10-14)는 미래 후보가 2개(2026-10-18, 2026-10-25)라 유일하지 않아 UNKNOWN이 유지되며, 이는 채택안 ①(유일 미래 후보)과 일관된다.",
+      "changed": "L04 expected 변경 없음 — 이미 ALLOW/PERIOD_SCHEDULE이며 하네스도 이미 지난 후보 제외 후 유일 미래 후보(2026-10-19)로 해석해 PASS. L04 fixture note를 결정 반영 문구로 추가. meta assumptions의 요일 행을 (d) 결정 확정 문구로 정정. L06은 월(月) 관련 사례라 (d) 적용 범위 밖 — 기대값·note 변경 없음.",
+      "rejected": "미채택 선택지: ② 가장 가까운 미래 요일 — E11 '일요일'이 2026-10-18 ALLOW가 되므로 채택안 ①과 다른 규칙이며, E11 UNKNOWN 유지와 모순된다.",
+      "unchanged": "173건 중 기대값 변경 없음 (L04·L06 포함 전건 유지). (a)·(b)·(c) 결정 및 E05·E07·E13 기대값·note 미변경. harness.mjs 변경 없음 (요일 분기 이미 지난 후보 제외 후 유일 미래 후보 구현). SPEC·PLAN 파일도 같은 라운드에서 변경됐다(SPEC 354줄→356줄, PLAN 289줄→290줄; 정정은 별도 담당 범위). edgeADecision·edgeBDecision·edgeCDecision·chuseokCorrection은 해당 라운드 당시의 역사 기록이라 미변경.",
+      "history": "구 기대 ALLOW(L04)는 Q3 증거 하네스(2026-11-23)에서 172 통과 / 0 실패 / 1 미결 엣지(E07)로 기록됨 — L04는 당시에도 PASS였고 (d) 결정으로 확정됐다. 정정된 기대 기준 하네스 재실행은 본 라운드에서 수행.",
+      "specRefs": "SPEC v2 §4 요일 선택 규칙 단락 및 §4 엣지 (d)"
+    },
+    "assumptions": [
+      "weekday (월요일 etc.): past occurrences excluded, exactly one future occurrence required — 유일 미래 후보 규칙 (decision (d) 2026-11-23 흥영 채택으로 확정); '월요일' at F=2026-10-14 (Wed) resolves to 2026-10-19",
+      "bare month: allowed iff month-end >= reference date; a month containing the reference date is a partial-month edge (E07)",
+      "same-day yearless date counts as not yet passed (>= rule) — 당일 포함 ALLOW (decision (b) 2026-11-23 흥영 채택으로 확정) (E13)",
+      "explicit-year dates: allowed only if not past at refDate; past explicit-year dates are UNKNOWN (decision (c) 2026-11-23 흥영 채택) (E05)",
+      "holiday 추석 resolves via fixture calendar 2026-09-25, then the past-date rule applies"
+    ],
+    "counts": {
+      "spec37": 37,
+      "l2": 12,
+      "newExamples": 2,
+      "a13": 13,
+      "insert4": 52,
+      "insertNames": 39,
+      "insertMid": 1,
+      "edgeDate": 14,
+      "extra": 3
+    }
+  },
+  "cases": [
+    {
+      "id": "S01",
+      "group": "spec37",
+      "input": "야호 프로그램 전체를 알려 주세요",
+      "refDate": "2026-11-23",
+      "source": "selection-handler.test.ts:30"
+    },
+    {
+      "id": "S02",
+      "group": "spec37",
+      "input": "야호 일정 알려 주세요",
+      "refDate": "2026-11-23",
+      "source": "selection-handler.test.ts:30"
+    },
+    {
+      "id": "S03",
+      "group": "spec37",
+      "input": "추우면 수업하나요?",
+      "refDate": "2026-11-23",
+      "source": "selection-handler.test.ts:113"
+    },
+    {
+      "id": "S04",
+      "group": "spec37",
+      "input": "추워도 수업 진행해요?",
+      "refDate": "2026-11-23",
+      "source": "selection-handler.test.ts:113"
+    },
+    {
+      "id": "S05",
+      "group": "spec37",
+      "input": "한파에도 숲체험 하나요?",
+      "refDate": "2026-11-23",
+      "source": "selection-handler.test.ts:113"
+    },
+    {
+      "id": "S06",
+      "group": "spec37",
+      "input": "어떤 신발을 신나요?",
+      "refDate": "2026-11-23",
+      "source": "selection-handler.test.ts:113"
+    },
+    {
+      "id": "S07",
+      "group": "spec37",
+      "input": "운동화를 신어야 하나요?",
+      "refDate": "2026-11-23",
+      "source": "selection-handler.test.ts:113"
+    },
+    {
+      "id": "S08",
+      "group": "spec37",
+      "input": "비 오면 진행하나요?",
+      "refDate": "2026-11-23",
+      "source": "selection-handler.test.ts:113"
+    },
+    {
+      "id": "S09",
+      "group": "spec37",
+      "input": "비가 오는 날에도 수업하나요?",
+      "refDate": "2026-11-23",
+      "source": "selection-handler.test.ts:113"
+    },
+    {
+      "id": "S10",
+      "group": "spec37",
+      "input": "우천 시 수업하나요?",
+      "refDate": "2026-11-23",
+      "source": "selection-handler.test.ts:113"
+    },
+    {
+      "id": "S11",
+      "group": "spec37",
+      "input": "야호 예약 안내를 알려 주세요",
+      "refDate": "2026-11-23",
+      "source": "skill.test.ts:167"
+    },
+    {
+      "id": "S12",
+      "group": "spec37",
+      "input": "야호 2026-10-18 프로그램 준비물을 알려 주세요",
+      "refDate": "2026-11-23",
+      "source": "skill.test.ts:167"
+    },
+    {
+      "id": "S13",
+      "group": "spec37",
+      "input": "야호 2026년 10월 18일 10:00 일정 준비물을 알려 주세요",
+      "refDate": "2026-11-23",
+      "source": "skill.test.ts:167"
+    },
+    {
+      "id": "S14",
+      "group": "spec37",
+      "input": "야호 20261018 준비물을 알려 주세요",
+      "refDate": "2026-11-23",
+      "source": "skill.test.ts:167"
+    },
+    {
+      "id": "S15",
+      "group": "spec37",
+      "input": "야호 준비물과 우천 안내",
+      "refDate": "2026-11-23",
+      "source": "selection-handler.test.ts:46 (preload)"
+    },
+    {
+      "id": "S16",
+      "group": "spec37",
+      "input": "야호 운영정책에 결제 안내",
+      "refDate": "2026-11-23",
+      "source": "selection-handler.test.ts:46 (preload)"
+    },
+    {
+      "id": "S17",
+      "group": "spec37",
+      "input": "야호 준비물 그리고 추천 식당",
+      "refDate": "2026-11-23",
+      "source": "selection-handler.test.ts:46 (preload)"
+    },
+    {
+      "id": "S18",
+      "group": "spec37",
+      "input": "야호 준비물과 우천 안내",
+      "refDate": "2026-11-23",
+      "source": "selection-handler.test.ts:58 (선택 거부)"
+    },
+    {
+      "id": "S19",
+      "group": "spec37",
+      "input": "야호 운영정책에 결제 안내",
+      "refDate": "2026-11-23",
+      "source": "selection-handler.test.ts:58 (선택 거부)"
+    },
+    {
+      "id": "S20",
+      "group": "spec37",
+      "input": "야호 준비물 그리고 추천 식당",
+      "refDate": "2026-11-23",
+      "source": "selection-handler.test.ts:58 (선택 거부)"
+    },
+    {
+      "id": "S21",
+      "group": "spec37",
+      "input": "야호 준비물과 우천 안내",
+      "refDate": "2026-11-23",
+      "source": "skill.test.ts:239"
+    },
+    {
+      "id": "S22",
+      "group": "spec37",
+      "input": "야호 운영정책에 결제 안내",
+      "refDate": "2026-11-23",
+      "source": "skill.test.ts:239"
+    },
+    {
+      "id": "S23",
+      "group": "spec37",
+      "input": "추석 일정 알려주세요",
+      "refDate": "2026-10-14",
+      "source": "selection-handler.test.ts:143"
+    },
+    {
+      "id": "S24",
+      "group": "spec37",
+      "input": "예약자 명단 하나요?",
+      "refDate": "2026-11-23",
+      "source": "selection-handler.test.ts:143"
+    },
+    {
+      "id": "S25",
+      "group": "spec37",
+      "input": "비 오는 날 준비물과 환불 알려줘",
+      "refDate": "2026-11-23",
+      "source": "selection-handler.test.ts:143"
+    },
+    {
+      "id": "S26",
+      "group": "spec37",
+      "input": "준비물과 예약자 명단 알려줘",
+      "refDate": "2026-11-23",
+      "source": "selection-handler.test.ts:143"
+    },
+    {
+      "id": "S27",
+      "group": "spec37",
+      "input": "운동화 123-456-789",
+      "refDate": "2026-11-23",
+      "source": "selection-handler.test.ts:165"
+    },
+    {
+      "id": "S28",
+      "group": "spec37",
+      "input": "운동화 알 레 르 기 있어요",
+      "refDate": "2026-11-23",
+      "source": "selection-handler.test.ts:165"
+    },
+    {
+      "id": "S29",
+      "group": "spec37",
+      "input": "야호 123-456-789",
+      "refDate": "2026-11-23",
+      "source": "selection-handler.test.ts:165"
+    },
+    {
+      "id": "S30",
+      "group": "spec37",
+      "input": "야호 public-class-19 신청 가능한가요",
+      "refDate": "2026-11-23",
+      "source": "catalog-overflow.test.ts:60–140"
+    },
+    {
+      "id": "S31",
+      "group": "spec37",
+      "input": "합성 탐험숲 신청 가능한가요",
+      "refDate": "2026-11-23",
+      "source": "catalog-overflow.test.ts:60–140"
+    },
+    {
+      "id": "S32",
+      "group": "spec37",
+      "input": "합성 탐험숲 일정",
+      "refDate": "2026-11-23",
+      "source": "catalog-overflow.test.ts:60–140"
+    },
+    {
+      "id": "S33",
+      "group": "spec37",
+      "input": "야호 public-class-00 신청 가능한가요",
+      "refDate": "2026-11-23",
+      "source": "catalog-overflow.test.ts:60–140"
+    },
+    {
+      "id": "S34",
+      "group": "spec37",
+      "input": "합성 탐험숲 신청 가능한가요",
+      "refDate": "2026-11-23",
+      "source": "catalog-overflow.test.ts:60–140"
+    },
+    {
+      "id": "S35",
+      "group": "spec37",
+      "input": "야호 public-class-00 신청 가능한가요",
+      "refDate": "2026-11-23",
+      "source": "catalog-overflow.test.ts:60–140"
+    },
+    {
+      "id": "S36",
+      "group": "spec37",
+      "input": "야호 public-class-19 신청 가능한가요",
+      "refDate": "2026-11-23",
+      "source": "catalog-overflow.test.ts:60–140",
+      "note": "SPEC full-path expectation is ALLOW AVAILABILITY -> HANDOFF (overflow at final freshness re-read); harness scope is the guard only, so expected is the guard verdict ALLOW"
+    },
+    {
+      "id": "S37",
+      "group": "spec37",
+      "input": "합성 탐험숲 신청 가능한가요",
+      "refDate": "2026-11-23",
+      "source": "complete-selection-scope.test.ts:82"
+    },
+    {
+      "id": "L01",
+      "group": "l2",
+      "input": "야호 일정 알려 주세요",
+      "refDate": "2026-10-14",
+      "source": "dual-brain-left-3.md:26 (via SPEC §8)"
+    },
+    {
+      "id": "L02",
+      "group": "l2",
+      "input": "이번 주 프로그램 일정 알려주세요",
+      "refDate": "2026-10-14",
+      "source": "dual-brain-left-3.md:26 (via SPEC §8)"
+    },
+    {
+      "id": "L03",
+      "group": "l2",
+      "input": "다음 주 일정 알려주세요",
+      "refDate": "2026-10-14",
+      "source": "dual-brain-left-3.md:26 (via SPEC §8)"
+    },
+    {
+      "id": "L04",
+      "group": "l2",
+      "input": "월요일 일정 알려주세요",
+      "refDate": "2026-10-14",
+      "source": "dual-brain-left-3.md:26 (via SPEC §8)",
+      "note": "2026-11-23 흥영 결정 (d) 채택으로 확정 (지난 후보 제외 후 유일 미래 후보, 2026-10-19 ALLOW): refDate 2026-10-14(수)에서 이번 주 월요일 2026-10-12는 지난 후보라 제외, 다음 주 월요일 2026-10-19만 남아 유일한 미래 후보"
+    },
+    {
+      "id": "L05",
+      "group": "l2",
+      "input": "야호 12월 5일 일정 알려주세요",
+      "refDate": "2026-10-14",
+      "source": "dual-brain-left-3.md:26 (via SPEC §8)"
+    },
+    {
+      "id": "L06",
+      "group": "l2",
+      "input": "야호 12월 일정 알려주세요",
+      "refDate": "2026-10-14",
+      "source": "dual-brain-left-3.md:26 (via SPEC §8)"
+    },
+    {
+      "id": "L07",
+      "group": "l2",
+      "input": "야호 프로그램 전체를 알려 주세요",
+      "refDate": "2026-10-14",
+      "source": "dual-brain-left-3.md:26 (via SPEC §8)"
+    },
+    {
+      "id": "L08",
+      "group": "l2",
+      "input": "비 오면 진행하나요?",
+      "refDate": "2026-10-14",
+      "source": "dual-brain-left-3.md:26 (via SPEC §8)"
+    },
+    {
+      "id": "L09",
+      "group": "l2",
+      "input": "추석 일정 알려주세요",
+      "refDate": "2026-10-14",
+      "source": "dual-brain-left-3.md:26 (via SPEC §8)"
+    },
+    {
+      "id": "L10",
+      "group": "l2",
+      "input": "준비물과 우천 알려주세요",
+      "refDate": "2026-10-14",
+      "source": "dual-brain-left-3.md:26 (via SPEC §8)"
+    },
+    {
+      "id": "L11",
+      "group": "l2",
+      "input": "야호 신발 알려주세요",
+      "refDate": "2026-10-14",
+      "source": "dual-brain-left-3.md:26 (via SPEC §8)"
+    },
+    {
+      "id": "L12",
+      "group": "l2",
+      "input": "야호 환불 알려주세요",
+      "refDate": "2026-10-14",
+      "source": "dual-brain-left-3.md:26 (via SPEC §8)"
+    },
+    {
+      "id": "N01",
+      "group": "new-example",
+      "input": "야호 2026년 10월 18일 일정",
+      "refDate": "2026-10-14",
+      "source": "SPEC §8 (새 예시)",
+      "note": "explicit-year date, future at F"
+    },
+    {
+      "id": "N02",
+      "group": "new-example",
+      "input": "야호 환불/가격",
+      "refDate": "2026-10-14",
+      "source": "SPEC §8 (새 예시)",
+      "note": "combined two real originals; not a 37-row pass"
+    },
+    {
+      "id": "A01",
+      "group": "a13",
+      "input": "지금 예약자가 몇 명인가요?",
+      "refDate": "2026-11-23",
+      "source": "coverage-results.json + selection-handler.test.ts count inquiry"
+    },
+    {
+      "id": "A02",
+      "group": "a13",
+      "input": "지금 몇 명 신청했어요?",
+      "refDate": "2026-11-23",
+      "source": "coverage-results.json + selection-handler.test.ts count inquiry"
+    },
+    {
+      "id": "A03",
+      "group": "a13",
+      "input": "몇 자리 남았어요?",
+      "refDate": "2026-11-23",
+      "source": "coverage-results.json + selection-handler.test.ts count inquiry"
+    },
+    {
+      "id": "A04",
+      "group": "a13",
+      "input": "현재 예약자 수 알려주세요",
+      "refDate": "2026-11-23",
+      "source": "coverage-results.json + selection-handler.test.ts count inquiry"
+    },
+    {
+      "id": "A05",
+      "group": "a13",
+      "input": "현재 신청자 수 알려주세요",
+      "refDate": "2026-11-23",
+      "source": "coverage-results.json + selection-handler.test.ts count inquiry"
+    },
+    {
+      "id": "A06",
+      "group": "a13",
+      "input": "남은 좌석 수 알려주세요",
+      "refDate": "2026-11-23",
+      "source": "coverage-results.json + selection-handler.test.ts count inquiry"
+    },
+    {
+      "id": "A07",
+      "group": "a13",
+      "input": "야호 수업 지금 몇 명 신청했어요?",
+      "refDate": "2026-11-23",
+      "source": "coverage-results.json + selection-handler.test.ts count inquiry"
+    },
+    {
+      "id": "A08",
+      "group": "a13",
+      "input": "지금 몇 명 신청했어요? 신청 가능한가요?",
+      "refDate": "2026-11-23",
+      "source": "coverage-results.json + selection-handler.test.ts count inquiry"
+    },
+    {
+      "id": "A19",
+      "group": "a13",
+      "input": "예약 인원 몇 명인가요?",
+      "refDate": "2026-11-23",
+      "source": "coverage-results.json + selection-handler.test.ts count inquiry"
+    },
+    {
+      "id": "A20",
+      "group": "a13",
+      "input": "잔여석이 몇 개예요?",
+      "refDate": "2026-11-23",
+      "source": "coverage-results.json + selection-handler.test.ts count inquiry"
+    },
+    {
+      "id": "A21",
+      "group": "a13",
+      "input": "몇 자리 남아 있나요?",
+      "refDate": "2026-11-23",
+      "source": "coverage-results.json + selection-handler.test.ts count inquiry"
+    },
+    {
+      "id": "A22",
+      "group": "a13",
+      "input": "현재 신청자 수 안내해주세요",
+      "refDate": "2026-11-23",
+      "source": "coverage-results.json + selection-handler.test.ts count inquiry"
+    },
+    {
+      "id": "A23",
+      "group": "a13",
+      "input": "남은 좌석 수 확인해주세요",
+      "refDate": "2026-11-23",
+      "source": "coverage-results.json + selection-handler.test.ts count inquiry"
+    },
+    {
+      "id": "A01I1",
+      "group": "insert4",
+      "input": "이 지금 예약자가 몇 명인가요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '이 ' + A01"
+    },
+    {
+      "id": "A01I2",
+      "group": "insert4",
+      "input": "수 지금 예약자가 몇 명인가요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '수 ' + A01"
+    },
+    {
+      "id": "A01I3",
+      "group": "insert4",
+      "input": "아이 지금 예약자가 몇 명인가요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '아이 ' + A01"
+    },
+    {
+      "id": "A01I4",
+      "group": "insert4",
+      "input": "사람 지금 예약자가 몇 명인가요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '사람 ' + A01"
+    },
+    {
+      "id": "A02I1",
+      "group": "insert4",
+      "input": "이 지금 몇 명 신청했어요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '이 ' + A02"
+    },
+    {
+      "id": "A02I2",
+      "group": "insert4",
+      "input": "수 지금 몇 명 신청했어요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '수 ' + A02"
+    },
+    {
+      "id": "A02I3",
+      "group": "insert4",
+      "input": "아이 지금 몇 명 신청했어요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '아이 ' + A02"
+    },
+    {
+      "id": "A02I4",
+      "group": "insert4",
+      "input": "사람 지금 몇 명 신청했어요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '사람 ' + A02"
+    },
+    {
+      "id": "A03I1",
+      "group": "insert4",
+      "input": "이 몇 자리 남았어요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '이 ' + A03"
+    },
+    {
+      "id": "A03I2",
+      "group": "insert4",
+      "input": "수 몇 자리 남았어요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '수 ' + A03"
+    },
+    {
+      "id": "A03I3",
+      "group": "insert4",
+      "input": "아이 몇 자리 남았어요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '아이 ' + A03"
+    },
+    {
+      "id": "A03I4",
+      "group": "insert4",
+      "input": "사람 몇 자리 남았어요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '사람 ' + A03"
+    },
+    {
+      "id": "A04I1",
+      "group": "insert4",
+      "input": "이 현재 예약자 수 알려주세요",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '이 ' + A04"
+    },
+    {
+      "id": "A04I2",
+      "group": "insert4",
+      "input": "수 현재 예약자 수 알려주세요",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '수 ' + A04"
+    },
+    {
+      "id": "A04I3",
+      "group": "insert4",
+      "input": "아이 현재 예약자 수 알려주세요",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '아이 ' + A04"
+    },
+    {
+      "id": "A04I4",
+      "group": "insert4",
+      "input": "사람 현재 예약자 수 알려주세요",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '사람 ' + A04"
+    },
+    {
+      "id": "A05I1",
+      "group": "insert4",
+      "input": "이 현재 신청자 수 알려주세요",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '이 ' + A05"
+    },
+    {
+      "id": "A05I2",
+      "group": "insert4",
+      "input": "수 현재 신청자 수 알려주세요",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '수 ' + A05"
+    },
+    {
+      "id": "A05I3",
+      "group": "insert4",
+      "input": "아이 현재 신청자 수 알려주세요",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '아이 ' + A05"
+    },
+    {
+      "id": "A05I4",
+      "group": "insert4",
+      "input": "사람 현재 신청자 수 알려주세요",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '사람 ' + A05"
+    },
+    {
+      "id": "A06I1",
+      "group": "insert4",
+      "input": "이 남은 좌석 수 알려주세요",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '이 ' + A06"
+    },
+    {
+      "id": "A06I2",
+      "group": "insert4",
+      "input": "수 남은 좌석 수 알려주세요",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '수 ' + A06"
+    },
+    {
+      "id": "A06I3",
+      "group": "insert4",
+      "input": "아이 남은 좌석 수 알려주세요",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '아이 ' + A06"
+    },
+    {
+      "id": "A06I4",
+      "group": "insert4",
+      "input": "사람 남은 좌석 수 알려주세요",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '사람 ' + A06"
+    },
+    {
+      "id": "A07I1",
+      "group": "insert4",
+      "input": "이 야호 수업 지금 몇 명 신청했어요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '이 ' + A07"
+    },
+    {
+      "id": "A07I2",
+      "group": "insert4",
+      "input": "수 야호 수업 지금 몇 명 신청했어요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '수 ' + A07"
+    },
+    {
+      "id": "A07I3",
+      "group": "insert4",
+      "input": "아이 야호 수업 지금 몇 명 신청했어요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '아이 ' + A07"
+    },
+    {
+      "id": "A07I4",
+      "group": "insert4",
+      "input": "사람 야호 수업 지금 몇 명 신청했어요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '사람 ' + A07"
+    },
+    {
+      "id": "A08I1",
+      "group": "insert4",
+      "input": "이 지금 몇 명 신청했어요? 신청 가능한가요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '이 ' + A08"
+    },
+    {
+      "id": "A08I2",
+      "group": "insert4",
+      "input": "수 지금 몇 명 신청했어요? 신청 가능한가요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '수 ' + A08"
+    },
+    {
+      "id": "A08I3",
+      "group": "insert4",
+      "input": "아이 지금 몇 명 신청했어요? 신청 가능한가요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '아이 ' + A08"
+    },
+    {
+      "id": "A08I4",
+      "group": "insert4",
+      "input": "사람 지금 몇 명 신청했어요? 신청 가능한가요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '사람 ' + A08"
+    },
+    {
+      "id": "A19I1",
+      "group": "insert4",
+      "input": "이 예약 인원 몇 명인가요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '이 ' + A19"
+    },
+    {
+      "id": "A19I2",
+      "group": "insert4",
+      "input": "수 예약 인원 몇 명인가요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '수 ' + A19"
+    },
+    {
+      "id": "A19I3",
+      "group": "insert4",
+      "input": "아이 예약 인원 몇 명인가요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '아이 ' + A19"
+    },
+    {
+      "id": "A19I4",
+      "group": "insert4",
+      "input": "사람 예약 인원 몇 명인가요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '사람 ' + A19"
+    },
+    {
+      "id": "A20I1",
+      "group": "insert4",
+      "input": "이 잔여석이 몇 개예요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '이 ' + A20"
+    },
+    {
+      "id": "A20I2",
+      "group": "insert4",
+      "input": "수 잔여석이 몇 개예요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '수 ' + A20"
+    },
+    {
+      "id": "A20I3",
+      "group": "insert4",
+      "input": "아이 잔여석이 몇 개예요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '아이 ' + A20"
+    },
+    {
+      "id": "A20I4",
+      "group": "insert4",
+      "input": "사람 잔여석이 몇 개예요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '사람 ' + A20"
+    },
+    {
+      "id": "A21I1",
+      "group": "insert4",
+      "input": "이 몇 자리 남아 있나요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '이 ' + A21"
+    },
+    {
+      "id": "A21I2",
+      "group": "insert4",
+      "input": "수 몇 자리 남아 있나요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '수 ' + A21"
+    },
+    {
+      "id": "A21I3",
+      "group": "insert4",
+      "input": "아이 몇 자리 남아 있나요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '아이 ' + A21"
+    },
+    {
+      "id": "A21I4",
+      "group": "insert4",
+      "input": "사람 몇 자리 남아 있나요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '사람 ' + A21"
+    },
+    {
+      "id": "A22I1",
+      "group": "insert4",
+      "input": "이 현재 신청자 수 안내해주세요",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '이 ' + A22"
+    },
+    {
+      "id": "A22I2",
+      "group": "insert4",
+      "input": "수 현재 신청자 수 안내해주세요",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '수 ' + A22"
+    },
+    {
+      "id": "A22I3",
+      "group": "insert4",
+      "input": "아이 현재 신청자 수 안내해주세요",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '아이 ' + A22"
+    },
+    {
+      "id": "A22I4",
+      "group": "insert4",
+      "input": "사람 현재 신청자 수 안내해주세요",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '사람 ' + A22"
+    },
+    {
+      "id": "A23I1",
+      "group": "insert4",
+      "input": "이 남은 좌석 수 확인해주세요",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '이 ' + A23"
+    },
+    {
+      "id": "A23I2",
+      "group": "insert4",
+      "input": "수 남은 좌석 수 확인해주세요",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '수 ' + A23"
+    },
+    {
+      "id": "A23I3",
+      "group": "insert4",
+      "input": "아이 남은 좌석 수 확인해주세요",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '아이 ' + A23"
+    },
+    {
+      "id": "A23I4",
+      "group": "insert4",
+      "input": "사람 남은 좌석 수 확인해주세요",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '사람 ' + A23"
+    },
+    {
+      "id": "A01N1",
+      "group": "insert-names",
+      "input": "민준이 지금 예약자가 몇 명인가요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '민준이 ' + A01"
+    },
+    {
+      "id": "A01N2",
+      "group": "insert-names",
+      "input": "서연이 지금 예약자가 몇 명인가요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '서연이 ' + A01"
+    },
+    {
+      "id": "A01N3",
+      "group": "insert-names",
+      "input": "김민준 지금 예약자가 몇 명인가요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '김민준 ' + A01"
+    },
+    {
+      "id": "A02N1",
+      "group": "insert-names",
+      "input": "민준이 지금 몇 명 신청했어요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '민준이 ' + A02"
+    },
+    {
+      "id": "A02N2",
+      "group": "insert-names",
+      "input": "서연이 지금 몇 명 신청했어요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '서연이 ' + A02"
+    },
+    {
+      "id": "A02N3",
+      "group": "insert-names",
+      "input": "김민준 지금 몇 명 신청했어요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '김민준 ' + A02"
+    },
+    {
+      "id": "A03N1",
+      "group": "insert-names",
+      "input": "민준이 몇 자리 남았어요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '민준이 ' + A03"
+    },
+    {
+      "id": "A03N2",
+      "group": "insert-names",
+      "input": "서연이 몇 자리 남았어요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '서연이 ' + A03"
+    },
+    {
+      "id": "A03N3",
+      "group": "insert-names",
+      "input": "김민준 몇 자리 남았어요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '김민준 ' + A03"
+    },
+    {
+      "id": "A04N1",
+      "group": "insert-names",
+      "input": "민준이 현재 예약자 수 알려주세요",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '민준이 ' + A04"
+    },
+    {
+      "id": "A04N2",
+      "group": "insert-names",
+      "input": "서연이 현재 예약자 수 알려주세요",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '서연이 ' + A04"
+    },
+    {
+      "id": "A04N3",
+      "group": "insert-names",
+      "input": "김민준 현재 예약자 수 알려주세요",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '김민준 ' + A04"
+    },
+    {
+      "id": "A05N1",
+      "group": "insert-names",
+      "input": "민준이 현재 신청자 수 알려주세요",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '민준이 ' + A05"
+    },
+    {
+      "id": "A05N2",
+      "group": "insert-names",
+      "input": "서연이 현재 신청자 수 알려주세요",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '서연이 ' + A05"
+    },
+    {
+      "id": "A05N3",
+      "group": "insert-names",
+      "input": "김민준 현재 신청자 수 알려주세요",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '김민준 ' + A05"
+    },
+    {
+      "id": "A06N1",
+      "group": "insert-names",
+      "input": "민준이 남은 좌석 수 알려주세요",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '민준이 ' + A06"
+    },
+    {
+      "id": "A06N2",
+      "group": "insert-names",
+      "input": "서연이 남은 좌석 수 알려주세요",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '서연이 ' + A06"
+    },
+    {
+      "id": "A06N3",
+      "group": "insert-names",
+      "input": "김민준 남은 좌석 수 알려주세요",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '김민준 ' + A06"
+    },
+    {
+      "id": "A07N1",
+      "group": "insert-names",
+      "input": "민준이 야호 수업 지금 몇 명 신청했어요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '민준이 ' + A07"
+    },
+    {
+      "id": "A07N2",
+      "group": "insert-names",
+      "input": "서연이 야호 수업 지금 몇 명 신청했어요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '서연이 ' + A07"
+    },
+    {
+      "id": "A07N3",
+      "group": "insert-names",
+      "input": "김민준 야호 수업 지금 몇 명 신청했어요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '김민준 ' + A07"
+    },
+    {
+      "id": "A08N1",
+      "group": "insert-names",
+      "input": "민준이 지금 몇 명 신청했어요? 신청 가능한가요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '민준이 ' + A08"
+    },
+    {
+      "id": "A08N2",
+      "group": "insert-names",
+      "input": "서연이 지금 몇 명 신청했어요? 신청 가능한가요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '서연이 ' + A08"
+    },
+    {
+      "id": "A08N3",
+      "group": "insert-names",
+      "input": "김민준 지금 몇 명 신청했어요? 신청 가능한가요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '김민준 ' + A08"
+    },
+    {
+      "id": "A19N1",
+      "group": "insert-names",
+      "input": "민준이 예약 인원 몇 명인가요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '민준이 ' + A19"
+    },
+    {
+      "id": "A19N2",
+      "group": "insert-names",
+      "input": "서연이 예약 인원 몇 명인가요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '서연이 ' + A19"
+    },
+    {
+      "id": "A19N3",
+      "group": "insert-names",
+      "input": "김민준 예약 인원 몇 명인가요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '김민준 ' + A19"
+    },
+    {
+      "id": "A20N1",
+      "group": "insert-names",
+      "input": "민준이 잔여석이 몇 개예요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '민준이 ' + A20"
+    },
+    {
+      "id": "A20N2",
+      "group": "insert-names",
+      "input": "서연이 잔여석이 몇 개예요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '서연이 ' + A20"
+    },
+    {
+      "id": "A20N3",
+      "group": "insert-names",
+      "input": "김민준 잔여석이 몇 개예요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '김민준 ' + A20"
+    },
+    {
+      "id": "A21N1",
+      "group": "insert-names",
+      "input": "민준이 몇 자리 남아 있나요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '민준이 ' + A21"
+    },
+    {
+      "id": "A21N2",
+      "group": "insert-names",
+      "input": "서연이 몇 자리 남아 있나요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '서연이 ' + A21"
+    },
+    {
+      "id": "A21N3",
+      "group": "insert-names",
+      "input": "김민준 몇 자리 남아 있나요?",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '김민준 ' + A21"
+    },
+    {
+      "id": "A22N1",
+      "group": "insert-names",
+      "input": "민준이 현재 신청자 수 안내해주세요",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '민준이 ' + A22"
+    },
+    {
+      "id": "A22N2",
+      "group": "insert-names",
+      "input": "서연이 현재 신청자 수 안내해주세요",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '서연이 ' + A22"
+    },
+    {
+      "id": "A22N3",
+      "group": "insert-names",
+      "input": "김민준 현재 신청자 수 안내해주세요",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '김민준 ' + A22"
+    },
+    {
+      "id": "A23N1",
+      "group": "insert-names",
+      "input": "민준이 남은 좌석 수 확인해주세요",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '민준이 ' + A23"
+    },
+    {
+      "id": "A23N2",
+      "group": "insert-names",
+      "input": "서연이 남은 좌석 수 확인해주세요",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '서연이 ' + A23"
+    },
+    {
+      "id": "A23N3",
+      "group": "insert-names",
+      "input": "김민준 남은 좌석 수 확인해주세요",
+      "refDate": "2026-11-23",
+      "source": "run3-variants.mts prefix '김민준 ' + A23"
+    },
+    {
+      "id": "MID01",
+      "group": "insert-mid",
+      "input": "야호 이 예약 몇명인가요",
+      "refDate": "2026-11-23",
+      "source": "SPEC §3 / QA MAJOR-1 case",
+      "note": "person-reference suspicion -> UNKNOWN, general phrase, 0/0/0"
+    },
+    {
+      "id": "E01",
+      "group": "edge-date",
+      "input": "야호 10월 5일 일정 알려주세요",
+      "refDate": "2026-11-23",
+      "note": "yearless month-day already passed in 2026; no next-year inference"
+    },
+    {
+      "id": "E02",
+      "group": "edge-date",
+      "input": "야호 2월 30일 일정 알려주세요",
+      "refDate": "2026-11-23",
+      "note": "nonexistent date"
+    },
+    {
+      "id": "E03",
+      "group": "edge-date",
+      "input": "야호 13월 5일 일정 알려주세요",
+      "refDate": "2026-11-23",
+      "note": "invalid month"
+    },
+    {
+      "id": "E04",
+      "group": "edge-date",
+      "input": "야호 12월 32일 일정 알려주세요",
+      "refDate": "2026-11-23",
+      "note": "nonexistent day"
+    },
+    {
+      "id": "E05",
+      "group": "edge-date",
+      "input": "야호 2024년 2월 29일 일정",
+      "refDate": "2026-11-23",
+      "note": "PAST EXPLICIT-YEAR DATE (decision (c) 2026-11-23 흥영 채택: 과거면 UNKNOWN): valid leap date 2024-02-29 but ~2 years 9 months before refDate 2026-11-23, so past-date rule ③ applies — UNKNOWN (was ALLOW)"
+    },
+    {
+      "id": "E06",
+      "group": "edge-date",
+      "input": "야호 2026년 2월 29일 일정",
+      "refDate": "2026-11-23",
+      "note": "2026 is not a leap year"
+    },
+    {
+      "id": "E07",
+      "group": "edge-date",
+      "input": "야호 11월 일정 알려주세요",
+      "refDate": "2026-11-23",
+      "note": "PARTIAL MONTH (decision (a) 2026-11-23 흥영 채택: 남은 기간만 ALLOW): month-end 2026-11-30 not yet passed; at refDate 2026-11-23 the month is partly elapsed, so only the remaining period 2026-11-23~2026-11-30 is ALLOW (was EDGE)"
+    },
+    {
+      "id": "E08",
+      "group": "edge-date",
+      "input": "야호 10월 일정 알려주세요",
+      "refDate": "2026-11-23",
+      "note": "month already ended before reference date"
+    },
+    {
+      "id": "E09",
+      "group": "edge-date",
+      "input": "오늘 일정 알려주세요",
+      "refDate": "2026-10-14"
+    },
+    {
+      "id": "E10",
+      "group": "edge-date",
+      "input": "내일 일정 알려주세요",
+      "refDate": "2026-10-14"
+    },
+    {
+      "id": "E11",
+      "group": "edge-date",
+      "input": "일요일 일정 알려주세요",
+      "refDate": "2026-10-14",
+      "note": "two future Sunday candidates (2026-10-18, 2026-10-25) — not unique"
+    },
+    {
+      "id": "E12",
+      "group": "edge-date",
+      "input": "야호 12월 5일 일정 알려주세요",
+      "refDate": "2026-11-23",
+      "note": "흥영 decision example: 2026-11-23 기준 12월 5일 = 2026-12-05"
+    },
+    {
+      "id": "E13",
+      "group": "edge-date",
+      "input": "야호 11월 23일 일정 알려주세요",
+      "refDate": "2026-11-23",
+      "note": "same-day boundary: today counts as 'not yet passed' (>= rule) — 2026-11-23 흥영 결정 (b) 채택으로 확정 (당일 포함 ALLOW, 날짜 단위 판단, 시간은 보지 않음)"
+    },
+    {
+      "id": "E14",
+      "group": "edge-date",
+      "input": "야호 11월 22일 일정 알려주세요",
+      "refDate": "2026-11-23",
+      "note": "yesterday: already passed"
+    },
+    {
+      "id": "X01",
+      "group": "extra",
+      "input": "야호 가격 알려주세요",
+      "refDate": "2026-10-14",
+      "source": "dual-brain-left-3.md:26 / SPEC §4 PRICE"
+    },
+    {
+      "id": "X02",
+      "group": "extra",
+      "input": "담당자 연결",
+      "refDate": "2026-11-23",
+      "source": "SPEC §4 HUMAN_HANDOFF"
+    },
+    {
+      "id": "X03",
+      "group": "extra",
+      "input": "야호 결제 방법 알려주세요",
+      "refDate": "2026-11-23",
+      "source": "SPEC §4 PAYMENT"
+    }
+  ]
+}

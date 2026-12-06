@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { POST as publicSkill } from "@/app/api/ai-service/v1/skill/route";
 import { skillHandoffCard, skillReply, type Environment } from "@/server/ai-service/contracts";
+import { GENERAL_HANDOFF } from "@/server/ai-service/guard-v2";
 import { handleKakaoSkill } from "@/server/ai-service/skill";
 import { authenticateSkillContext } from "@/server/ai-service/transport";
 import { createTools } from "@/server/ai-service/tools";
@@ -17,7 +19,7 @@ const db = new PrismaClient();
 const now = new Date("2026-10-15T00:00:00Z");
 const prodSecret = "synthetic-integration-prod-secret-0123456789abcdef";
 const testSecret = "synthetic-integration-test-secret-0123456789abcdef";
-const guidance = "합성 준비물은 모자입니다.";
+const guidance = readFileSync(new URL("../../fixtures/approved-guidance-v1/preparation-v1.txt", import.meta.url), "utf8");
 const suffix = randomUUID().replaceAll("-", "").slice(0, 12);
 
 function depsFor(environment: Environment, testSecretValue: string | undefined = testSecret, clockTime: Date = now): Dependencies {
@@ -92,7 +94,7 @@ describe.sequential("real Kakao Skill request contract (isolated DB 55435)", () 
         // lookup below nondeterministic.
         const handoffPayload = realRequestPayload(); handoffPayload.userRequest.utterance = "야호 준비물과 우천 안내";
         const reply = await handleKakaoSkill(headersFor(prodSecret), JSON.stringify(handoffPayload), `skill-contract-i2-${suffix}`, depsFor("PREVIEW", testSecret, new Date("2026-10-15T00:01:00Z")), undefined, contextFor(prodSecret));
-        expect(reply).toEqual(skillHandoffCard());
+        expect(reply).toEqual(skillHandoffCard(GENERAL_HANDOFF));
         expect(reply.version).toBe("2.0");
         expect(await countRequests()).toBe(before + 1);
         const row = await db.aiServiceRequest.findFirst({ where: { environment: "PREVIEW" }, orderBy: { createdAt: "desc" } });

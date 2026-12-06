@@ -10,7 +10,9 @@ import GuidancePage from "@/app/(admin)/ai-service/guidance/page";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { saveApprovedGuidance, readApprovedGuidanceState } from "@/server/ai-service/guidance-admin";
 import approvedRegistry from "@/server/ai-service/approved-guidance-v1.json";
-import { createTools, groundedReply, safePublicText } from "@/server/ai-service/tools";
+import { createTools, groundedReply, selectApprovedSentences } from "@/server/ai-service/tools";
+import { executeDecision } from "@/server/ai-service/decision-executor";
+import { decide } from "@/server/ai-service/guard-v2";
 import { assertSafeE2eDatabaseUrls } from "../../e2e/support/db-safety";
 
 if (process.env.VERCEL_ENV || process.env.PLAYWRIGHT_PREVIEW_E2E === "1") throw new Error("UX_INTEGRATION_LOCAL_ONLY");
@@ -233,13 +235,54 @@ describe.sequential("OQ-16 registration on real PostgreSQL (isolated DB 55435)",
 
 
 describe.sequential("POLICY approved guidance", () => {
-    it("registers, retrieves and formats the approved bytes", async () => {
+    it("registers approved bytes, withholds POLICY from the tool, and returns verified sentences through the executor", async () => {
         const content = readFileSync(new URL("../../fixtures/approved-guidance-v1/policy-v2-draft.txt", import.meta.url), "utf8");
         const saved = await saveApprovedGuidance(db, "PREVIEW", admin, { topic: "POLICY", content, expectedVersion: 0 });
         expect(saved.content).toBe(content);
         const result = await createTools(db, "PREVIEW").execute({ name: "get_approved_guidance", args: { topic: "POLICY" } }, signal());
-        expect(result).toEqual({ kind: "GUIDANCE", content });
-        expect(groundedReply(result)).toBe(content);
+        expect(result).toEqual({ kind: "GUIDANCE", content: null });
+        expect(groundedReply(result)).toBe("확인 가능한 안내가 없습니다. 담당자에게 문의해 주세요.");
+        expect(JSON.stringify(result)).not.toContain("8명");
+        const tools = createTools(db, "PREVIEW");
+        for (const question of ["야호 운영정책", "추우면 수업하나요"]) {
+            const decision = decide(question, { refDate: new Date("2026-10-15T00:00:00Z") });
+            expect(decision).toMatchObject({ verdict: "ALLOW", type: "POLICY" });
+            if (decision.verdict !== "ALLOW") throw new Error("expected POLICY");
+            const reply = await executeDecision(decision, null, tools, signal());
+            expect(reply).toEqual({ text: question === "야호 운영정책" ? `일반 정책:\n${selectApprovedSentences("POLICY", content, "POLICY_GENERAL")}` : selectApprovedSentences("RAIN", rain, "COLD"), category: "GUIDANCE" });
+            if (question === "야호 운영정책") expect(reply.text).toContain("한 반의 아동 정원은 기본 8명입니다");
+        }
+    });
+    it("returns only the hash-verified POLICY sentences", async () => {
+        const row = await db.aiServiceKnowledgeEntry.findUniqueOrThrow({ where: { environment_topic: { environment: "PREVIEW", topic: "POLICY" } } });
+        const selected = await createTools(db, "PREVIEW").selectApprovedGuidance!("POLICY_GENERAL");
+        expect(selected).toBe(selectApprovedSentences("POLICY", row.content, "POLICY_GENERAL"));
+        expect(selected).toContain("한 반의 아동 정원은 기본 8명입니다");
+    });
+    it("fails closed if registered POLICY bytes change", async () => {
+        const where = { environment_topic: { environment: "PREVIEW", topic: "POLICY" } };
+        const row = await db.aiServiceKnowledgeEntry.findUniqueOrThrow({ where });
+        const v1 = readFileSync(new URL("../../fixtures/approved-guidance-v1/policy-v1.txt", import.meta.url), "utf8");
+        expect(row.approved).toBe(true);
+        expect(sha256(row.content)).toBe(approvedRegistry.entries.POLICY.sha256);
+        expect(sha256(v1)).not.toBe(approvedRegistry.entries.POLICY.sha256);
+        try {
+            // The database permits retained v1 bytes, but the current registry approves v2 only.
+            const changed = await db.aiServiceKnowledgeEntry.update({ where, data: { content: v1 } });
+            expect(changed).toMatchObject({ content: v1, approved: true });
+            expect(await createTools(db, "PREVIEW").selectApprovedGuidance!("POLICY_GENERAL")).toBeNull();
+        } finally {
+            await db.aiServiceKnowledgeEntry.update({ where, data: { content: row.content, approved: row.approved } });
+            expect(await db.aiServiceKnowledgeEntry.findUniqueOrThrow({ where })).toMatchObject({ content: row.content, approved: row.approved });
+        }
+    });
+    it("fails closed if POLICY approval is withdrawn", async () => {
+        const where = { environment_topic: { environment: "PREVIEW", topic: "POLICY" } };
+        const row = await db.aiServiceKnowledgeEntry.findUniqueOrThrow({ where });
+        try {
+            await db.aiServiceKnowledgeEntry.update({ where, data: { approved: false } });
+            expect(await createTools(db, "PREVIEW").selectApprovedGuidance!("POLICY_GENERAL")).toBeNull();
+        } finally { await db.aiServiceKnowledgeEntry.update({ where, data: { approved: row.approved } }); }
     });
     it("rejects v1 and a one-byte change without changing the v2 row or audit", async () => {
         const v1 = readFileSync(new URL("../../fixtures/approved-guidance-v1/policy-v1.txt", import.meta.url), "utf8");
@@ -251,14 +294,13 @@ describe.sequential("POLICY approved guidance", () => {
         expect(await db.aiServiceKnowledgeEntry.findUnique({ where: { environment_topic: { environment: "PREVIEW", topic: "POLICY" } } })).toEqual(row);
         expect(await guidanceAuditCount()).toBe(before);
     });
-    it("routes a retained v1 row through both public-text fallbacks", async () => {
+    it("denies a retained v1 row through get_approved_guidance and keeps the direct HANDOFF assertion", async () => {
         const v1 = readFileSync(new URL("../../fixtures/approved-guidance-v1/policy-v1.txt", import.meta.url), "utf8");
         const row = await db.aiServiceKnowledgeEntry.findUniqueOrThrow({ where: { environment_topic: { environment: "PREVIEW", topic: "POLICY" } } });
         await db.aiServiceKnowledgeEntry.update({ where: { id: row.id }, data: { content: v1 } });
         try {
-            const result = await createTools(db, "PREVIEW").execute({ name: "get_approved_guidance", args: { topic: "POLICY" } }, signal());
-            expect(result).toEqual({ kind: "GUIDANCE", content: safePublicText(v1) });
-            expect(groundedReply({ kind: "GUIDANCE", content: v1 })).toBe(safePublicText(v1));
+            await expect(createTools(db, "PREVIEW").execute({ name: "get_approved_guidance", args: { topic: "POLICY" } }, signal())).rejects.toThrow("AI_SERVICE_DENIED");
+            expect(groundedReply({ kind: "GUIDANCE", content: v1 })).toBe("확인 가능한 안내가 없습니다. 담당자에게 문의해 주세요.");
         } finally {
             await db.aiServiceKnowledgeEntry.update({ where: { id: row.id }, data: { content: row.content } });
         }
@@ -278,27 +320,27 @@ describe.sequential("POLICY approved guidance", () => {
         const rowAfter = await db.aiServiceKnowledgeEntry.findUnique({ where: { environment_topic: { environment: "PREVIEW", topic: "POLICY" } } });
         expect(rowAfter).toMatchObject({ version: rowBefore!.version, content: rowBefore!.content });
         const result = await createTools(db, "PREVIEW").execute({ name: "get_approved_guidance", args: { topic: "POLICY" } }, signal());
-        expect(result).toEqual({ kind: "GUIDANCE", content: rowBefore!.content });
-        expect(groundedReply(result)).toBe(rowBefore!.content);
+        expect(result).toEqual({ kind: "GUIDANCE", content: null });
+        expect(groundedReply(result)).toBe("확인 가능한 안내가 없습니다. 담당자에게 문의해 주세요.");
     });
 });
 
 describe.sequential("approved guidance full path on real PostgreSQL (isolated DB 55435)", () => {
-    it("returns the POLICY v2 bytes through get_approved_guidance and groundedReply", async () => {
+    it("keeps POLICY v2 bytes in storage while withholding them from the tool and reply", async () => {
         const content = readFileSync(new URL("../../fixtures/approved-guidance-v1/policy-v2-draft.txt", import.meta.url), "utf8");
         const row = await db.aiServiceKnowledgeEntry.findUnique({ where: { environment_topic: { environment: "PREVIEW", topic: "POLICY" } } });
         expect(row).not.toBeNull();
         expect(row!.content).toBe(content);
         expect(sha256(row!.content)).toBe(approvedRegistry.entries.POLICY.sha256);
         const result = await createTools(db, "PREVIEW").execute({ name: "get_approved_guidance", args: { topic: "POLICY" } }, signal());
-        expect(result).toEqual({ kind: "GUIDANCE", content });
-        expect(groundedReply(result)).toBe(content);
+        expect(result).toEqual({ kind: "GUIDANCE", content: null });
+        expect(groundedReply(result)).toBe("확인 가능한 안내가 없습니다. 담당자에게 문의해 주세요.");
     });
     it("returns the PREPARATION and RAIN v1 bytes through get_approved_guidance", async () => {
         for (const [topic, content] of [["PREPARATION", prep], ["RAIN", rain]] as const) {
             const result = await createTools(db, "PREVIEW").execute({ name: "get_approved_guidance", args: { topic } }, signal());
             expect(result).toEqual({ kind: "GUIDANCE", content });
-            expect(groundedReply(result)).toBe(content);
+            expect(groundedReply(result)).toBe("확인 가능한 안내가 없습니다. 담당자에게 문의해 주세요.");
         }
     });
     it("reads the registration state with matching content hashes for all three topics", async () => {

@@ -1,14 +1,18 @@
+import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/ai-service/v1/skill/route";
 import { hashes } from "@/server/ai-service/crypto";
 import { skillHandoffCard, skillReply } from "@/server/ai-service/contracts";
+import { GENERAL_HANDOFF } from "@/server/ai-service/guard-v2";
 import { realRequestPayload } from "@/tests/unit/ai-service/real-request-fixture";
 import { assertSafeE2eDatabaseUrls } from "../../e2e/support/db-safety";
 
 if (process.env.VERCEL_ENV || process.env.PLAYWRIGHT_PREVIEW_E2E === "1") throw new Error("UX_INTEGRATION_LOCAL_ONLY");
 assertSafeE2eDatabaseUrls({ DATABASE_URL: process.env.DATABASE_URL, DIRECT_URL: process.env.DIRECT_URL });
+const preparationText = readFileSync(new URL("../../fixtures/approved-guidance-v1/preparation-v1.txt", import.meta.url), "utf8");
+const rainText = readFileSync(new URL("../../fixtures/approved-guidance-v1/rain-v1.txt", import.meta.url), "utf8");
 const db = new PrismaClient();
 const run = `scope-${randomUUID()}`;
 const prod = "synthetic-integration-prod-secret-0123456789abcdef";
@@ -40,7 +44,7 @@ function enable() {
 }
 const config = (paused: boolean) => ({ paused, schedulerEnabled: false, provider: "TEST_DOUBLE", model: "gpt-6-luna", priceVersion: "price-v1", inputNanoUsdPerToken: 100, outputNanoUsdPerToken: 500, fxMilliKrwPerUsd: 1400000, fxCheckedAt: new Date(), fxSource: "synthetic-bank", updatedById: "synthetic-scope-test" });
 const saveConfig = async (paused: boolean) => db.aiServiceConfig.upsert({ where: { environment: "PREVIEW" }, update: config(paused), create: { environment: "PREVIEW", ...config(paused) } });
-beforeAll(async () => { enable(); await db.aiServiceConfig.deleteMany({ where: { environment: "PREVIEW" } }); });
+beforeAll(async () => { enable(); console.log(`[synthetic-run] file=synthetic-boundary.test.ts run=${run} user=synthetic-${run}`); await db.aiServiceConfig.deleteMany({ where: { environment: "PREVIEW" } }); });
 afterAll(async () => {
     await db.aiServiceRequest.deleteMany({ where: { environment: "PREVIEW", subjectHashes: { hasSome: subjectHashes } } });
     await db.aiServiceConfig.updateMany({ where: { environment: "PREVIEW" }, data: { paused: true, schedulerEnabled: false } });
@@ -53,15 +57,17 @@ describe.sequential("D scenarios: synthetic-only public skill boundary", () => {
     it("D3: missing Config does not claim or reserve", async () => {
         const before = await rows();
         const response = await POST(request(payload()));
-        expect(response.status).toBe(200); expect(await response.json()).toEqual(skillHandoffCard());
+        expect(response.status).toBe(200); expect(await response.json()).toEqual(skillHandoffCard(GENERAL_HANDOFF));
         expect(await rows()).toHaveLength(before.length);
     });
     it("D4: paused Config does not claim", async () => {
         await saveConfig(true);
         const before = await rows();
+        const configBefore = await db.aiServiceConfig.findUniqueOrThrow({ where: { environment: "PREVIEW" } });
         const response = await POST(request(payload()));
-        expect(response.status).toBe(200); expect(await response.json()).toEqual(skillHandoffCard());
-        expect(await rows()).toHaveLength(before.length);
+        expect(response.status).toBe(200); expect(await response.json()).toEqual(skillHandoffCard(GENERAL_HANDOFF));
+        expect(await rows()).toEqual(before);
+        expect(await db.aiServiceConfig.findUniqueOrThrow({ where: { environment: "PREVIEW" } })).toEqual(configBefore);
     });
     it("D5: approved fixture settles test auth at zero and performs no model network call", async () => {
         await saveConfig(false);
@@ -70,7 +76,7 @@ describe.sequential("D scenarios: synthetic-only public skill boundary", () => {
         const auditsBefore = await db.aiServiceDeletionAudit.count({ where: { environment: "PREVIEW" } });
         const response = await POST(request(payload()));
         expect(response.status).toBe(200);
-        expect(await response.json()).toEqual(skillReply("합성 안내: 움직이기 편한 복장과 신발을 준비해 주세요."));
+        expect(await response.json()).toEqual(skillReply(preparationText));
         const after = await rows();
         expect(after).toHaveLength(before.length + 1);
         const row = after.find(r => !before.some(old => old.id === r.id));
@@ -85,7 +91,7 @@ describe.sequential("D scenarios: synthetic-only public skill boundary", () => {
         const before = await rows();
         const response = await POST(request(payload("야호 비가 오면 운영하나요")));
         expect(response.status).toBe(200);
-        expect(await response.json()).toEqual(skillReply("합성 안내: 우천 시 운영 안내를 확인해 주세요."));
+        expect(await response.json()).toEqual(skillReply(rainText));
         const after = await rows();
         expect(after).toHaveLength(before.length + 1);
         const created = after.find(row => !before.some(old => old.id === row.id));
@@ -94,10 +100,17 @@ describe.sequential("D scenarios: synthetic-only public skill boundary", () => {
         await db.aiServiceRequest.delete({ where: { id: created!.id } });
     });
     it("D5: a registered handoff fixture is handled without a model", async () => {
+        const network = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("unexpected network"));
         const before = await rows();
+        const budgetBefore = await db.aiServiceBudgetMonth.findMany();
+        const auditsBefore = await db.aiServiceDeletionAudit.count({ where: { environment: "PREVIEW" } });
         const response = await POST(request(payload("야호 예약을 도와 주세요")));
-        expect(response.status).toBe(200); expect(await response.json()).toEqual(skillHandoffCard());
-        expect(await rows()).toHaveLength(before.length + 1);
+        expect(response.status).toBe(200); expect(await response.json()).toEqual(skillHandoffCard(GENERAL_HANDOFF));
+        expect(await rows()).toHaveLength(before.length);
+        expect(await db.aiServiceBudgetMonth.findMany()).toEqual(budgetBefore);
+        expect(await db.aiServiceDeletionAudit.count({ where: { environment: "PREVIEW" } })).toBe(auditsBefore);
+        expect(network).not.toHaveBeenCalled();
+        network.mockRestore();
     });
     it("D6: prod secret and client synthetic claim do not reach the ledger", async () => {
         const before = await rows();
@@ -132,7 +145,7 @@ describe.sequential("D scenarios: synthetic-only public skill boundary", () => {
         const reloaded = await import("@/app/api/ai-service/v1/skill/route");
         const response = await reloaded.POST(request(payload("야호 비가 오면 운영하나요")));
         expect(response.status).toBe(200);
-        expect(await response.json()).toEqual(skillHandoffCard());
+        expect(await response.json()).toEqual(skillHandoffCard(GENERAL_HANDOFF));
         expect(await rows()).toHaveLength(before.length);
         expect(await db.aiServiceConfig.findUniqueOrThrow({ where: { environment: "PREVIEW" } })).toMatchObject({ paused: true, schedulerEnabled: false });
     });
