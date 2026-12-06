@@ -109,12 +109,10 @@ afterAll(async () => {
         await db.aiServiceRequest.deleteMany({ where: { id: requestId, requestKey: `skill-diag-retention-${runUuid}` } });
         if (createdKnowledge) await db.aiServiceKnowledgeEntry.deleteMany({ where: { id: knowledgeId, updatedById: actor.userId } });
         await db.aiServiceDeletionAudit.deleteMany({ where: { id: { in: oldAuditIds }, actorId: actor.userId } });
-        // Singleton restoration is the only baseline write: never delete a
-        // pre-existing Config or RetentionJob. Restore every field, updatedAt
-        // included, after the local cron fixture temporarily changes them.
+        // Restore only the config field changed by this fixture. Other fields,
+        // especially hmacVersions, must retain their current values.
         if (configTouched && configBaseline) {
-            const { environment, ...data } = configBaseline;
-            await db.aiServiceConfig.update({ where: { environment }, data });
+            await db.aiServiceConfig.update({ where: { environment: "PREVIEW" }, data: { schedulerEnabled: configBaseline.schedulerEnabled } });
         } else if (createdConfig) {
             await db.aiServiceConfig.deleteMany({ where: { environment: "PREVIEW", updatedById: actor.userId } });
         }
@@ -124,7 +122,8 @@ afterAll(async () => {
         } else if (retentionTouched && retentionBaseline === null) {
             await db.aiServiceRetentionJob.deleteMany({ where: { environment: "PREVIEW" } });
         }
-        if (configBaseline !== undefined) expect(await db.aiServiceConfig.findUnique({ where: { environment: "PREVIEW" } })).toEqual(configBaseline);
+        if (configBaseline) expect(await db.aiServiceConfig.findUniqueOrThrow({ where: { environment: "PREVIEW" } })).toMatchObject({ schedulerEnabled: configBaseline.schedulerEnabled });
+        else if (configBaseline === null) expect(await db.aiServiceConfig.findUnique({ where: { environment: "PREVIEW" } })).toBeNull();
         if (retentionBaseline !== undefined) expect(await db.aiServiceRetentionJob.findUnique({ where: { environment: "PREVIEW" } })).toEqual(retentionBaseline);
         // Fresh audits and the zero-valued owned budget are append-only and
         // intentionally remain with this unique synthetic actor/id, as in

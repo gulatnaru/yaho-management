@@ -5,7 +5,8 @@ import { safeApprovedGuidanceText } from "@/server/ai-service/approved-guidance-
 import { safePublicText } from "@/server/ai-service/public-text";
 import { saveApprovedGuidance } from "@/server/ai-service/guidance-admin";
 import { saveGuidance } from "@/server/ai-service/admin";
-import { createTools, groundedReply } from "@/server/ai-service/tools";
+import { createTools, groundedReply, isApprovedGuidance } from "@/server/ai-service/tools";
+import { HANDOFF } from "@/server/ai-service/contracts";
 import registry from "@/server/ai-service/approved-guidance-v1.json";
 import { fakeDb } from "./fake-db";
 
@@ -122,25 +123,27 @@ describe("approved guidance text", () => {
         await saveApprovedGuidance(f.db, "PREVIEW", admin, { topic: "POLICY", content: texts.POLICY, expectedVersion: 0 });
         f.state.aiServiceKnowledgeEntry[0].content = v1;
         expect(sha(v1)).not.toBe(registry.entries.POLICY.sha256);
-        expect(await createTools(f.db, "PREVIEW").execute({ name: "get_approved_guidance", args: { topic: "POLICY" } }, new AbortController().signal)).toEqual({ kind: "GUIDANCE", content: safePublicText(v1) });
-        expect(groundedReply({ kind: "GUIDANCE", content: v1 })).toBe(safePublicText(v1));
+        await expect(createTools(f.db, "PREVIEW").execute({ name: "get_approved_guidance", args: { topic: "POLICY" } }, new AbortController().signal)).rejects.toThrow("AI_SERVICE_DENIED");
+        expect(groundedReply({ kind: "GUIDANCE", content: v1 })).toBe("확인 가능한 안내가 없습니다. 담당자에게 문의해 주세요.");
     });
     it.each(["PREPARATION", "RAIN", "POLICY"] as const)("registers, retrieves and formats %s without changing bytes", async topic => {
         const content = texts[topic], f = fakeDb();
         expect(sha(content)).toBe(registry.entries[topic].sha256);
         expect(safeApprovedGuidanceText(content, topic)).toBe(content);
         await saveApprovedGuidance(f.db, "PREVIEW", admin, { topic, content, expectedVersion: 0 });
+        expect(f.state.aiServiceKnowledgeEntry[0].content).toBe(content);
         const result = await createTools(f.db, "PREVIEW").execute({ name: "get_approved_guidance", args: { topic } }, new AbortController().signal);
-        expect(result).toEqual({ kind: "GUIDANCE", content });
-        expect(groundedReply(result)).toBe(content);
+        expect(result).toEqual({ kind: "GUIDANCE", content: topic === "POLICY" ? null : content });
+        expect(groundedReply(result, topic)).toBe(topic === "POLICY" ? HANDOFF : content);
     });
     it("normalizes CRLF before lookup and formatting", async () => {
         const f = fakeDb();
         await saveApprovedGuidance(f.db, "PREVIEW", admin, { topic: "POLICY", content: texts.POLICY, expectedVersion: 0 });
         f.state.aiServiceKnowledgeEntry[0].content = texts.POLICY.replace(/\n/g, "\r\n");
         const result = await createTools(f.db, "PREVIEW").execute({ name: "get_approved_guidance", args: { topic: "POLICY" } }, new AbortController().signal);
-        expect(result).toEqual({ kind: "GUIDANCE", content: texts.POLICY });
-        expect(groundedReply({ kind: "GUIDANCE", content: texts.POLICY.replace(/\n/g, "\r\n") })).toBe(texts.POLICY);
+        expect(isApprovedGuidance(texts.POLICY.replace(/\n/g, "\r\n"), "POLICY")).toBe(true);
+        expect(result).toEqual({ kind: "GUIDANCE", content: null });
+        expect(groundedReply({ kind: "GUIDANCE", content: texts.POLICY.replace(/\n/g, "\r\n") }, "POLICY")).toBe(HANDOFF);
     });
     it("rejects unmatched mimic submissions while accepting a matching test hash", async () => {
         const f = fakeDb();
@@ -156,7 +159,7 @@ describe("approved guidance text", () => {
         expect(matching.state.aiServiceGuidanceAudit).toHaveLength(1);
         await saveApprovedGuidance(f.db, "PREVIEW", admin, { topic: "POLICY", content: texts.POLICY, expectedVersion: 0 });
         f.state.aiServiceKnowledgeEntry[0].content = mimic;
-        expect(await createTools(f.db, "PREVIEW").execute({ name: "get_approved_guidance", args: { topic: "POLICY" } }, new AbortController().signal)).toEqual({ kind: "GUIDANCE", content: mimic });
-        expect(groundedReply({ kind: "GUIDANCE", content: mimic })).toBe(mimic);
+        await expect(createTools(f.db, "PREVIEW").execute({ name: "get_approved_guidance", args: { topic: "POLICY" } }, new AbortController().signal)).rejects.toThrow("AI_SERVICE_DENIED");
+        expect(groundedReply({ kind: "GUIDANCE", content: mimic })).toBe("확인 가능한 안내가 없습니다. 담당자에게 문의해 주세요.");
     });
 });

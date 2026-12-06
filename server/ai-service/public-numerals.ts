@@ -1,3 +1,27 @@
+export type PublicNumericAtom =
+    | { kind: "CAPACITY"; value: number; canonical: string }
+    | { kind: "DATE"; month: number; day: number; canonical: string }
+    | { kind: "TIME"; period: "오전" | "오후"; hour: number; minute?: number; canonical: string }
+    | { kind: "AGE"; value: number; canonical: string };
+
+/** Lexical validation only; this does not authorize publication of a value. */
+export function parsePublicNumericAtom(value: string): PublicNumericAtom | null {
+    if (typeof value !== "string" || value !== value.normalize("NFKC") || /[\p{Cf}\p{Default_Ignorable_Code_Point}\r\n\u2028\u2029]/u.test(value)) return null;
+    let match = /^정원 ([1-9]|[1-9][0-9])명$/.exec(value);
+    if (match) return { kind: "CAPACITY", value: Number(match[1]), canonical: value };
+    match = /^(1[0-2]|[1-9])월 (3[01]|[12][0-9]|[1-9])일$/.exec(value);
+    if (match) {
+        const month = Number(match[1]), day = Number(match[2]);
+        const days = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+        return day <= days[month - 1] ? { kind: "DATE", month, day, canonical: value } : null;
+    }
+    match = /^(오전|오후) ([1-9]|1[0-2])시(?: ([0-5][0-9])분)?$/.exec(value);
+    if (match) return { kind: "TIME", period: match[1] as "오전" | "오후", hour: Number(match[2]), ...(match[3] === undefined ? {} : { minute: Number(match[3]) }), canonical: value };
+    match = /^만 (0|[1-9]|1[0-9])세$/.exec(value);
+    if (match) return { kind: "AGE", value: Number(match[1]), canonical: value };
+    return null;
+}
+
 /**
  * Bounded Korean quantity grammar: native cardinal/adnominal forms 1..99,
  * plus Sino forms when their token or quantity context is unambiguous.

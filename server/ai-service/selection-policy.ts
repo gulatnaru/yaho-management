@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { HANDOFF, ServiceDenied, safeId, toolCallSchema, type ToolCall } from "./contracts";
-import { groundedReply, resultSchema, safePublicText, type ToolResult, type Tools } from "./tools";
+import { groundedReply, resultSchema, type ToolResult, type Tools } from "./tools";
+import { safePublicFreeText } from "./public-text";
 
 /** One normalization for user intent, target matching and evaluation partition checks. */
 export function normalizeUtterance(value: string): string {
@@ -42,10 +43,10 @@ export function selectionCatalog(value: unknown): ToolResult[] {
             handles.add(item.handle);
         }
         if (row.kind === "PROGRAMS") return { kind: row.kind, items: row.items.map(p => ({
-            handle: p.handle, name: safePublicText(p.name, 120), description: p.description === null ? null : safePublicText(p.description, 400),
+            handle: p.handle, name: safePublicFreeText(p.name, 120), description: p.description === null ? null : safePublicFreeText(p.description, 400),
         })) };
         return { kind: row.kind, items: row.items.map(c => ({ ...c,
-            programHandle: safeId.parse(c.programHandle), location: safePublicText(c.location, 120, "LOCATION"),
+            programHandle: safeId.parse(c.programHandle), location: safePublicFreeText(c.location, 120, "LOCATION"),
         })) };
     });
 }
@@ -186,7 +187,7 @@ export async function executeSelection(utterance: string, selected: unknown, cat
         if (replied.kind === "PROGRAMS" && replied.items.some(p => !programs.some(approved => approved.handle === p.handle && approved.name === p.name && approved.description === p.description))) throw new ServiceDenied();
         if (replied.kind === "CLASSES" && replied.items.some(c => !classes.some(approved => approved.handle === c.handle && approved.programHandle === c.programHandle && approved.startsAt === c.startsAt && approved.endsAt === c.endsAt && approved.location === c.location)
             || decision.call.name === "list_public_classes" && decision.call.args.programHandle !== null && c.programHandle !== decision.call.args.programHandle)) throw new ServiceDenied();
-        const text = groundedReply(replied);
+        const text = groundedReply(replied, decision.call.name === "get_approved_guidance" ? decision.call.args.topic : undefined);
         return { text, category: text === HANDOFF ? "HUMAN_HANDOFF" : facts.kind, policyRejected: false };
     } catch { return { text: HANDOFF, category: "HUMAN_HANDOFF", policyRejected: false }; }
 }

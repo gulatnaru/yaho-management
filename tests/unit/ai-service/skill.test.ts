@@ -1,9 +1,16 @@
+import { readFileSync } from "node:fs";
+const prep = readFileSync(new URL("../../fixtures/approved-guidance-v1/preparation-v1.txt", import.meta.url), "utf8");
+const rain = readFileSync(new URL("../../fixtures/approved-guidance-v1/rain-v1.txt", import.meta.url), "utf8");
+import { checkGuard } from "./guard-v2-fixture";
 import { createHash } from "node:crypto";
+import { inspect } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { POST as publicSkill } from "@/app/api/ai-service/v1/skill/route";
+import * as contractBuilders from "@/server/ai-service/contracts";
 import { HANDOFF, HANDOFF_CARD_BUTTON_LABEL, HANDOFF_CARD_TITLE, skillCardReplySchema, skillHandoffCard, skillReply } from "@/server/ai-service/contracts";
-import { hashes } from "@/server/ai-service/crypto";
-import { handleSkill, type Dependencies } from "@/server/ai-service/handler";
+import { decide, GENERAL_HANDOFF, HEADCOUNT_HANDOFF } from "@/server/ai-service/guard-v2";
+import { decrypt, hashes } from "@/server/ai-service/crypto";
+import { handleSkill, handleSkillOutcome, type Dependencies } from "@/server/ai-service/handler";
 import { handleKakaoSkill as adapter, type SkillService } from "@/server/ai-service/skill";
 import { createTools } from "@/server/ai-service/tools";
 import { authenticateSkillContext } from "@/server/ai-service/transport";
@@ -21,7 +28,7 @@ async function handleKakaoSkill(headers: Headers, raw: string, id: string, deps:
 
 const secret = "synthetic-skill-secret-0123456789abcdef";
 const requestId = "synthetic-skill-request-001";
-const guidance = "합성 준비물은 모자입니다.";
+const guidance = prep;
 const headers = () => new Headers({ "x-yaho-skill-key": secret });
 // Full real Kakao SkillPayload shape (official answer_json_format): no top-level
 // `version` key — it is a response-only field. intent/flow/contexts/block/
@@ -29,7 +36,9 @@ const headers = () => new Headers({ "x-yaho-skill-key": secret });
 // The JSON lives in ./real-request-fixture so unit, auth and integration tests
 // can never drift apart on the real-request shape.
 function payload() {
-    return realRequestPayload();
+    const body = realRequestPayload();
+    body.userRequest.utterance = "야호 준비물 알려 주세요";
+    return body;
 }
 function setup() {
     const f = fakeDb();
@@ -51,9 +60,26 @@ function deferred<T>() {
     const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; });
     return { promise, resolve, reject };
 }
+function captureConsole() {
+    return (["error", "warn", "log", "info", "debug"] as const)
+        .map(method => vi.spyOn(console, method).mockImplementation(() => {}));
+}
+function expectNoPrivateError(logs: ReturnType<typeof captureConsole>) {
+    for (const log of logs) {
+        for (const args of log.mock.calls) {
+            expect(inspect(args, { depth: null })).not.toContain("SYNTHETIC_PRIVATE_ERROR");
+        }
+    }
+}
 afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
 
 describe("synthetic internal Kakao Skill v2 adapter", () => {
+    it("classifies preparation and rain input fixtures", () => {
+        expect(decide("야호 준비물을 알려 주세요").verdict).toBe("ALLOW");
+        expect(decide(payload().userRequest.utterance).verdict).toBe("ALLOW");
+        expect(decide("야호 우천 안내").verdict).toBe("UNKNOWN");
+        expect(decide("비 오면 진행하나요").verdict).toBe("ALLOW");
+    });
     it("accepts clientExtra:null and integrates real tools, HMAC ledger, encryption and known billing", async () => {
         const { run, f, deps } = setup();
         expect(await run()).toEqual(skillReply(guidance));
@@ -145,7 +171,7 @@ describe("synthetic internal Kakao Skill v2 adapter", () => {
         const dbAccess = vi.fn(() => f.db);
         Object.defineProperty(deps, "db", { get: dbAccess });
 
-        expect(await handleKakaoSkill(headers(), JSON.stringify(body), requestId, deps, service)).toEqual(skillHandoffCard());
+        expect(await handleKakaoSkill(headers(), JSON.stringify(body), requestId, deps, service)).toEqual(skillHandoffCard(GENERAL_HANDOFF));
         expect(service).not.toHaveBeenCalled();
         expect(execute).not.toHaveBeenCalled();
         expect(dbAccess).not.toHaveBeenCalled();
@@ -157,10 +183,11 @@ describe("synthetic internal Kakao Skill v2 adapter", () => {
         ["birthdate with context", "야호 생년월일 1990년 5월 3일 알려 주세요"],
         ["birth year with context", "야호 1990년생입니다"],
         ["health keyword", "야호 알레르기 약을 추천해 주세요"],
-    ])("rejects %s at layer 1 before any DB access", async (_, utterance) => {
+    ])("rejects %s at an input or handler gate before any DB access", async (_name, utterance) => {
         const { deps, f } = setup();
         const body = payload(); body.userRequest.utterance = utterance;
-        expect(await handleKakaoSkill(headers(), JSON.stringify(body), requestId, deps)).toEqual(skillHandoffCard());
+        const expected = skillHandoffCard(GENERAL_HANDOFF);
+        expect(await handleKakaoSkill(headers(), JSON.stringify(body), requestId, deps)).toEqual(expected);
         expect(f.operations).toHaveLength(0);
     });
 
@@ -170,12 +197,13 @@ describe("synthetic internal Kakao Skill v2 adapter", () => {
         "야호 2026년 10월 18일 10:00 일정 준비물을 알려 주세요",
         "야호 20261018 준비물을 알려 주세요",
     ])("passes ordinary reservation/date utterances through layer 1, then hands off deterministically: %s", async utterance => {
-        const { run, f } = setup();
+        const { run, f, execute } = setup();
         const body = payload(); body.userRequest.utterance = utterance;
-        expect(await run(body)).toEqual(skillHandoffCard());
-        // A SETTLED row proves the utterance passed the PII filter and was
-        // decided by the handler (decideSelection -> null), not rejected early.
-        expect(f.state.aiServiceRequest[0]).toMatchObject({ status: "SETTLED", usedKrw: 0 });
+        expect(await run(body)).toEqual(skillHandoffCard(GENERAL_HANDOFF));
+        expect(f.operations).toHaveLength(7);
+        expect(execute).not.toHaveBeenCalled();
+        expect(f.state.aiServiceRequest).toHaveLength(0);
+        expect(f.state.aiServiceBudgetMonth).toHaveLength(0);
     });
 
     it("enforces 16KiB in UTF-8 bytes, accepting the exact boundary", async () => {
@@ -206,11 +234,11 @@ describe("synthetic internal Kakao Skill v2 adapter", () => {
         const { run, f } = setup();
         expect(await run()).toEqual(skillReply(guidance));
         const body = payload();
-        if (change === "utterance") body.userRequest.utterance = "야호 우천 안내";
+        if (change === "utterance") body.userRequest.utterance = "비 오면 진행하나요";
         if (change === "subject") body.userRequest.user.id = "synthetic-another-subject";
         if (change === "action") body.action.id = "synthetic-another-action";
         if (change === "metadata") body.action.clientExtra = { retry: "synthetic-second-delivery" };
-        expect(await run(body)).toEqual(skillHandoffCard());
+        expect(await run(body)).toEqual(skillHandoffCard(GENERAL_HANDOFF));
         expect(f.state.aiServiceRequest).toHaveLength(1);
         expect(f.state.aiServiceBudgetMonth[0]).toMatchObject({ usedKrw: 0, reservedKrw: 0 });
     });
@@ -230,7 +258,7 @@ describe("synthetic internal Kakao Skill v2 adapter", () => {
         const { run, deps, f } = setup();
         await run();
         deps.keys.hmac.v2 = Buffer.alloc(32, 3); deps.keys.activeHmac = "v2";
-        expect(await run()).toEqual(skillHandoffCard());
+        expect(await run()).toEqual(skillHandoffCard(GENERAL_HANDOFF));
         expect(f.state.aiServiceRequest).toHaveLength(1);
         expect(await run(payload(), "synthetic-skill-request-002")).toEqual(skillReply(guidance));
         expect(f.state.aiServiceRequest).toHaveLength(2);
@@ -242,9 +270,16 @@ describe("synthetic internal Kakao Skill v2 adapter", () => {
     ])("maps internal handoff/invalid selection to fixed safe Skill text: %s", async utterance => {
         const { run, f } = setup();
         const body = payload(); body.userRequest.utterance = utterance;
-        expect(await run(body)).toEqual(skillHandoffCard());
-        expect(f.state.aiServiceRequest[0].status).toBe("SETTLED");
-        expect(f.state.aiServiceBudgetMonth[0].usedKrw).toBe(0);
+        if (utterance === "야호 준비물과 우천 안내") {
+            f.seed("aiServiceKnowledgeEntry", { environment: "PREVIEW", topic: "RAIN", approved: true, content: rain });
+            expect(await run(body)).toEqual(skillReply(guidance + "\n" + rain));
+            expect(f.state.aiServiceRequest[0].status).toBe("SETTLED");
+            expect(f.state.aiServiceBudgetMonth[0].usedKrw).toBe(0);
+        } else {
+            expect(await run(body)).toEqual(skillHandoffCard(GENERAL_HANDOFF));
+            expect(f.state.aiServiceRequest).toHaveLength(0);
+            expect(f.state.aiServiceBudgetMonth).toHaveLength(0);
+        }
     });
 
     it("never leaks service errors and keeps unknown dispatched cost reserved on a stuck tool", async () => {
@@ -257,7 +292,7 @@ describe("synthetic internal Kakao Skill v2 adapter", () => {
                 return { kind: "CLASSES", items: [] };
             });
             const response = run(); await vi.advanceTimersByTimeAsync(201);
-            expect(await response).toEqual(skillHandoffCard());
+            expect(await response).toEqual(skillHandoffCard(GENERAL_HANDOFF));
             expect(f.state.aiServiceRequest[0].status).toBe("UNKNOWN");
             expect(f.state.aiServiceBudgetMonth[0]).toMatchObject({ reservedKrw: 2, unknownCount: 1 });
         } finally { vi.useRealTimers(); }
@@ -265,31 +300,156 @@ describe("synthetic internal Kakao Skill v2 adapter", () => {
 
     it.each([
         undefined, { classification: "HUMAN_HANDOFF", error: "SYNTHETIC_PRIVATE_ERROR" },
-        skillReply("HUMAN_HANDOFF"), skillReply(""), skillReply("x".repeat(1001)),
-        { ...skillReply(guidance), internal: "SYNTHETIC_PRIVATE_ERROR" },
-        { version: "2.0", template: { outputs: [{ simpleText: { text: guidance, error: "private" } }] } },
+        { kind: "TEXT", reply: skillReply("") }, { kind: "TEXT", reply: skillReply("x".repeat(1001)) },
+        { kind: "TEXT", reply: { ...skillReply(guidance), internal: "SYNTHETIC_PRIVATE_ERROR" } },
+        { kind: "TEXT", reply: { version: "2.0", template: { outputs: [{ simpleText: { text: guidance, error: "private" } }] } } },
     ])("rebuilds only the trusted simpleText contract, failing closed for malformed replies %#", async result => {
+        vi.useFakeTimers();
         const { deps } = setup();
-        expect(await handleKakaoSkill(headers(), JSON.stringify(payload()), requestId, deps, async () => result)).toEqual(skillHandoffCard());
+        expect(await handleKakaoSkill(headers(), JSON.stringify(payload()), requestId, deps, async () => result)).toEqual(skillHandoffCard(GENERAL_HANDOFF));
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it("fails closed for an unclassified HUMAN_HANDOFF reply", async () => {
+        const { deps } = setup();
+        expect(await handleKakaoSkill(headers(), JSON.stringify(payload()), requestId, deps, async () => skillReply("HUMAN_HANDOFF"))).toEqual(skillHandoffCard(GENERAL_HANDOFF));
+    });
+
+    it.each([
+        ["GENERAL_HANDOFF", GENERAL_HANDOFF, skillHandoffCard(GENERAL_HANDOFF)],
+        ["HEADCOUNT", HEADCOUNT_HANDOFF, skillReply(HEADCOUNT_HANDOFF)],
+        ["TEXT", guidance, skillReply(guidance)],
+        ["HEADCOUNT", GENERAL_HANDOFF, skillHandoffCard(GENERAL_HANDOFF)],
+        ["GENERAL_HANDOFF", HEADCOUNT_HANDOFF, skillHandoffCard(GENERAL_HANDOFF)],
+        ["HEADCOUNT", "예약자는 12명", skillHandoffCard(GENERAL_HANDOFF)],
+        ["GENERAL_HANDOFF", guidance, skillHandoffCard(GENERAL_HANDOFF)],
+        ["HEADCOUNT", guidance, skillHandoffCard(GENERAL_HANDOFF)],
+        ["TEXT", GENERAL_HANDOFF, skillHandoffCard(GENERAL_HANDOFF)],
+        ["TEXT", HEADCOUNT_HANDOFF, skillHandoffCard(GENERAL_HANDOFF)],
+    ])("checks kind and reply: %s %#", async (kind, text, expected) => {
+        vi.useFakeTimers();
+        const { deps } = setup();
+        const response = await handleKakaoSkill(headers(), JSON.stringify(payload()), requestId, deps, async () => ({ kind, reply: skillReply(text) }));
+        expect(response).toEqual(expected);
+        expect(JSON.stringify(response)).not.toContain('"kind"');
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it.each([
+        ["GENERAL_HANDOFF", `앞${GENERAL_HANDOFF}`], ["GENERAL_HANDOFF", `${GENERAL_HANDOFF}뒤`],
+        ["HEADCOUNT", `앞${HEADCOUNT_HANDOFF}`], ["HEADCOUNT", `${HEADCOUNT_HANDOFF}뒤`],
+    ])("rejects fixed kind with surrounding text %#", async (kind, text) => {
+        const { deps } = setup();
+        expect(await handleKakaoSkill(headers(), JSON.stringify(payload()), requestId, deps, async () => ({ kind, reply: skillReply(text) }))).toEqual(skillHandoffCard(GENERAL_HANDOFF));
+    });
+
+    it.each([
+        ["야호 준비물 알려 주세요", "TEXT", guidance],
+        ["현재 신청자 수 알려주세요", "HEADCOUNT", HEADCOUNT_HANDOFF],
+        ["분류할 수 없는 합성 질문", "GENERAL_HANDOFF", GENERAL_HANDOFF],
+    ])("preserves actual handler branch kind %#", async (utterance, kind, text) => {
+        const { deps } = setup();
+        const body = payload(); body.userRequest.utterance = utterance;
+        const auth = authenticateSkillContext(headers(), { prod: deps.secret, test: deps.testSecret }, deps.environment);
+        const normalized = { bot: { id: body.bot.id }, userRequest: { utterance, user: { id: body.userRequest.user.id } }, action: { id: body.action.id, name: body.action.name } };
+        expect(await handleSkillOutcome(headers(), JSON.stringify(normalized), requestId, deps, auth)).toEqual({ kind, reply: skillReply(text) });
+    });
+
+    it("rejects GENERAL with HEADCOUNT before reaching the kind switch", async () => {
+        const { deps } = setup();
+        const original = contractBuilders.skillHandoffCard;
+        const paths: string[] = [];
+        const spy = vi.spyOn(contractBuilders, "skillHandoffCard").mockImplementation((...args) => {
+            paths.push(new Error().stack ?? "");
+            return original(...args);
+        });
+        const response = await handleKakaoSkill(headers(), JSON.stringify(payload()), requestId, deps, async () => ({ kind: "GENERAL_HANDOFF", reply: skillReply(HEADCOUNT_HANDOFF) }));
+        expect(response).toEqual(original(GENERAL_HANDOFF));
+        expect(spy).toHaveBeenCalledOnce();
+        expect(paths[0]).not.toContain("mapOutcome");
+    });
+
+    it.each([GENERAL_HANDOFF, HEADCOUNT_HANDOFF, HANDOFF, "HUMAN_HANDOFF"].flatMap(value => [value, `앞${value}뒤`]))("rejects reserved TEXT: %#", async text => {
+        const { deps } = setup();
+        expect(await handleKakaoSkill(headers(), JSON.stringify(payload()), requestId, deps, async () => ({ kind: "TEXT", reply: skillReply(text) }))).toEqual(skillHandoffCard(GENERAL_HANDOFF));
+    });
+
+    it.each([
+        () => ({ value: { reply: skillReply(guidance) }, trap: undefined }),
+        () => ({ value: { kind: "UNKNOWN", reply: skillReply(guidance) }, trap: undefined }),
+        () => ({ value: { kind: "TEXT", reply: skillReply(guidance), extra: true }, trap: undefined }),
+        () => ({ value: { kind: "TEXT", reply: skillReply(" ") }, trap: undefined }),
+        () => {
+            const trap = vi.fn(() => { throw new Error("SYNTHETIC_PRIVATE_ERROR"); });
+            return { value: { get kind() { return trap(); } }, trap };
+        },
+        () => {
+            const trap = vi.fn(() => { throw new Error("SYNTHETIC_PRIVATE_ERROR"); });
+            return { value: new Proxy({}, { get(target, key, receiver) {
+                if (key === "kind") return trap();
+                return Reflect.get(target, key, receiver);
+            } }), trap };
+        },
+        () => {
+            const trap = vi.fn((): never => { throw new Error("SYNTHETIC_PRIVATE_ERROR"); });
+            return { value: new Proxy({}, { ownKeys: trap }), trap };
+        },
+    ])("rejects invalid outcome or throwing accessor %#", async makeCase => {
+        vi.useFakeTimers();
+        const logs = captureConsole();
+        const { deps } = setup();
+        const { value, trap } = makeCase();
+        const response = await handleKakaoSkill(headers(), JSON.stringify(payload()), requestId, deps, async () => value);
+        expect(response).toEqual(skillHandoffCard(GENERAL_HANDOFF));
+        expect(JSON.stringify(response)).not.toContain("SYNTHETIC_PRIVATE_ERROR");
+        expect(vi.getTimerCount()).toBe(0);
+        if (trap) expect(trap.mock.calls.length).toBeGreaterThanOrEqual(1);
+        expectNoPrivateError(logs);
+    });
+
+    it("keeps settled stored reply distinct from a blocked adapter response", async () => {
+        const { deps, f } = setup();
+        const response = await handleKakaoSkill(headers(), JSON.stringify(payload()), requestId, deps, async (...args) => {
+            const outcome = await handleSkillOutcome(...args);
+            expect(outcome.kind).toBe("TEXT");
+            return { kind: "HEADCOUNT", reply: outcome.reply };
+        });
+        const row = f.state.aiServiceRequest[0];
+        expect(row).toMatchObject({ status: "SETTLED", usedKrw: 0, category: "GUIDANCE" });
+        const record = decrypt(deps.keys, { id: row.id as string, environment: "PREVIEW", createdAt: row.createdAt as Date, expiresAt: row.expiresAt as Date }, row.rawCiphertext as string, () => now);
+        expect(record.reply).toBe(guidance);
+        expect(response).toEqual(skillHandoffCard(GENERAL_HANDOFF));
+    });
+
+    it("rejects a delegate rejection without exposing its error", async () => {
+        vi.useFakeTimers();
+        const logs = captureConsole();
+        const { deps } = setup();
+        const response = await handleKakaoSkill(headers(), JSON.stringify(payload()), requestId, deps, async () => { throw new Error("SYNTHETIC_PRIVATE_ERROR"); });
+        expect(response).toEqual(skillHandoffCard(GENERAL_HANDOFF));
+        expect(JSON.stringify(response)).not.toContain("SYNTHETIC_PRIVATE_ERROR");
+        expect(vi.getTimerCount()).toBe(0);
+        expectNoPrivateError(logs);
     });
 
     it("normalizes only core fields and passes the stable identity unchanged", async () => {
         const { deps } = setup();
-        const service = vi.fn<SkillService>(async () => skillReply(guidance));
+        const service = vi.fn<SkillService>(async () => ({ kind: "TEXT", reply: skillReply(guidance) }));
         const body = { ...payload(), metadata: "SYNTHETIC_IGNORED_METADATA" };
         expect(await handleKakaoSkill(headers(), JSON.stringify(body), requestId, deps, service)).toEqual(skillReply(guidance));
         expect(service.mock.calls[0][2]).toBe(requestId);
         expect(JSON.parse(service.mock.calls[0][1])).toEqual({ bot: { id: "synthetic-bot" },
-            userRequest: { utterance: "야호 준비물을 알려 주세요", user: { id: "synthetic-subject" } },
+            userRequest: { utterance: "야호 준비물 알려 주세요", user: { id: "synthetic-subject" } },
             action: { id: "synthetic-action", name: "synthetic" } });
     });
 
     it("clears timers on normal completion and synchronous delegate errors", async () => {
-        vi.useFakeTimers(); const { run, deps } = setup();
+        vi.useFakeTimers(); const logs = captureConsole(); const { run, deps } = setup();
         expect(await run()).toEqual(skillReply(guidance));
         expect(vi.getTimerCount()).toBe(0);
-        expect(await handleKakaoSkill(headers(), JSON.stringify(payload()), requestId, deps, () => { throw new Error("SYNTHETIC_PRIVATE_ERROR"); })).toEqual(skillHandoffCard());
+        expect(await handleKakaoSkill(headers(), JSON.stringify(payload()), requestId, deps, () => { throw new Error("SYNTHETIC_PRIVATE_ERROR"); })).toEqual(skillHandoffCard(GENERAL_HANDOFF));
         expect(vi.getTimerCount()).toBe(0);
+        expectNoPrivateError(logs);
     });
 
     it.each(["resolve", "reject"] as const)("returns by four seconds for a hung delegate and consumes late %s", async completion => {
@@ -299,11 +459,26 @@ describe("synthetic internal Kakao Skill v2 adapter", () => {
         const response = handleKakaoSkill(headers(), JSON.stringify(payload()), requestId, deps, () => pending.promise).then(value => { returned = true; return value; });
         await vi.advanceTimersByTimeAsync(3999); expect(returned).toBe(false);
         await vi.advanceTimersByTimeAsync(1); const reply = await response;
-        expect(reply).toEqual(skillHandoffCard()); expect(vi.getTimerCount()).toBe(0);
-        if (completion === "resolve") pending.resolve(skillReply("SYNTHETIC_LATE_REPLY"));
+        expect(reply).toEqual(skillHandoffCard(GENERAL_HANDOFF)); expect(vi.getTimerCount()).toBe(0);
+        if (completion === "resolve") pending.resolve({ kind: "TEXT", reply: skillReply("SYNTHETIC_LATE_REPLY") });
         else pending.reject(new Error("SYNTHETIC_PRIVATE_LATE_ERROR"));
         await vi.advanceTimersByTimeAsync(1);
-        expect(reply).toEqual(skillHandoffCard()); expect(vi.getTimerCount()).toBe(0);
+        expect(reply).toEqual(skillHandoffCard(GENERAL_HANDOFF)); expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it("measures validation near the four-second boundary", async () => {
+        vi.useFakeTimers();
+        const { deps } = setup();
+        const pending = deferred<unknown>();
+        const response = handleKakaoSkill(headers(), JSON.stringify(payload()), requestId, deps, () => pending.promise);
+        await vi.advanceTimersByTimeAsync(3990);
+        const started = process.hrtime.bigint();
+        pending.resolve({ kind: "TEXT", reply: skillReply(guidance) });
+        expect(await response).toEqual(skillReply(guidance));
+        const elapsedMs = Number(process.hrtime.bigint() - started) / 1e6;
+        console.info(`Synthetic boundary: 3990 ms + ${elapsedMs.toFixed(3)} ms`);
+        expect(3990 + elapsedMs).toBeLessThan(4000);
+        expect(vi.getTimerCount()).toBe(0);
     });
 
     it("bounds a hung known settlement in the actual service", async () => {
@@ -326,11 +501,11 @@ describe("synthetic internal Kakao Skill v2 adapter", () => {
         const response = handleKakaoSkill(headers(), JSON.stringify(payload()), requestId, deps);
         await vi.advanceTimersByTimeAsync(3999); expect(held).toBe(true);
         await vi.advanceTimersByTimeAsync(1);
-        const reply = await response; expect(reply).toEqual(skillHandoffCard()); expect(vi.getTimerCount()).toBe(0);
+        const reply = await response; expect(reply).toEqual(skillHandoffCard(GENERAL_HANDOFF)); expect(vi.getTimerCount()).toBe(0);
         const reads = execute.mock.calls.length;
         pending.reject(new Error("SYNTHETIC_LATE_SETTLEMENT_ERROR"));
         await vi.advanceTimersByTimeAsync(1);
-        expect(reply).toEqual(skillHandoffCard());
+        expect(reply).toEqual(skillHandoffCard(GENERAL_HANDOFF));
         expect(execute).toHaveBeenCalledTimes(reads); expect(vi.getTimerCount()).toBe(0);
     });
 
@@ -382,4 +557,8 @@ describe("synthetic internal Kakao Skill v2 adapter", () => {
         const body = payload(); body.userRequest.utterance = "야호 준비물과 우천 안내";
         expect((await handoffRun(body)).version).toBe("2.0");
     });
+});
+
+describe("frozen guard fixtures", () => {
+    it.each(["S11", "S12", "S13", "S14", "S21", "S22"])("fixture %s", id => checkGuard(id));
 });

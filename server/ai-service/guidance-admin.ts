@@ -3,6 +3,7 @@ import { z } from "zod";
 import { assertAdmin, parse, guidanceSchema, ServiceDenied, type Actor, type Environment } from "./contracts";
 import { saveGuidanceInTransaction } from "./admin";
 import { safeApprovedGuidanceText } from "./approved-guidance-text";
+import { verifyApprovedGuidanceRaw, type GuidanceTopic } from "./tools";
 import { transaction, type Database } from "./repository";
 import approvedRegistry from "./approved-guidance-v1.json";
 export type ApprovedGuidanceEntry = {
@@ -40,6 +41,10 @@ export async function saveApprovedGuidance(db: Database, environment: Environmen
     const content = input.content.replace(/\r\n?/g, "\n");
     const digest = sha256Hex(content);
     if (digest !== entry.sha256)
+        throw new ServiceDenied();
+    // 등록부 v1·고정 entry 버전·raw 바이트도 함께 대조한다.
+    // 승인 원문 파일은 LF만 쓰므로 정규화 후 바이트가 원본 바이트와 같다.
+    if (!verifyApprovedGuidanceRaw(input.topic as GuidanceTopic, Buffer.from(content, "utf8"), registry))
         throw new ServiceDenied();
     safeApprovedGuidanceText(content, input.topic);
     const guidanceInput = parse(guidanceSchema, { topic: input.topic, content, approved: true, expectedVersion: input.expectedVersion });

@@ -28,10 +28,10 @@ describe("cancelled class availability (flow 5b)", () => {
         }
     });
 
-    it("still reports the December class AVAILABLE after the cancelled seed", async () => {
+    it("withholds December class availability after the cancelled seed", async () => {
         const context = syntheticContext();
         seedCancelled(context);
         const result = await context.tools.execute({ name: "get_class_availability", args: { classHandle: "eval-class-december" } }, new AbortController().signal);
-        expect(result).toEqual({ kind: "AVAILABILITY", status: "AVAILABLE" });
+        expect(result).toEqual({ kind: "AVAILABILITY", status: "UNKNOWN" });
     });
 });

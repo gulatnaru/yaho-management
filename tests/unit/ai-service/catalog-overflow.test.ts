@@ -1,6 +1,8 @@
+import { checkGuard } from "./guard-v2-fixture";
 import { randomBytes } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { HANDOFF, ServiceDenied, type ToolCall } from "@/server/ai-service/contracts";
+import { GENERAL_HANDOFF } from "@/server/ai-service/guard-v2";
 import { handleSkill, type Dependencies } from "@/server/ai-service/handler";
 import { openAiProvider } from "@/server/ai-service/provider";
 import { classDigest, programDigest } from "@/server/ai-service/publication-digest";
@@ -18,7 +20,7 @@ function publishedCatalog(programCount = 1, classCount = 20, distributeClasses =
     const f = fakeDb();
     seedConfig(f);
     for (let i = 0; i < programCount; i++) {
-        const row = { id: `program-${i}`, name: i === 0 ? "합성 탐험숲" : `합성 자연체험${String.fromCharCode(0xac00 + i * 28)}`,
+        const row = { id: `program-${i}`, name: i === 0 ? "합성 탐험숲" : `합성 ${["공원", "산책", "놀이", "자연"][Math.floor((i - 1) / 5)]} ${["준비", "장소", "안내", "체험", "활동"][(i - 1) % 5]}`,
             description: null, status: "ACTIVE", updatedAt: now };
         f.seed("program", row);
         f.seed("aiServiceProgramPublication", { id: `public-program-${i}`, environment: "PREVIEW", programId: row.id,
@@ -59,18 +61,18 @@ async function preload(f: ReturnType<typeof fakeDb>) {
 describe("complete catalog capacity: 20 programs and 20 classes, with overflow sentinels", () => {
     it("answers an exact twentieth class among 21 total sources with one dispatch and known settlement", async () => {
         const f = publishedCatalog(), { run, execute } = handler(f);
-        expect(await run("야호 public-class-19 신청 가능한가요")).toContain("현재 신청 가능한 일정입니다.");
-        expect(execute).toHaveBeenCalledTimes(4);
+        expect(await run("야호 public-class-19 신청 가능한가요")).toBe(GENERAL_HANDOFF);
+        expect(execute).toHaveBeenCalledTimes(1);
         expect(f.state.aiServiceRequest[0]).toMatchObject({ status: "SETTLED", dispatched: true });
         expect(f.state.aiServiceBudgetMonth[0]).toMatchObject({ usedKrw: 0, reservedKrw: 0, unknownCount: 0 });
     });
 
-    it("rejects an ambiguous request within capacity among 21 total sources, regardless of model choice", async () => {
+    it("hands off a request without an issued class handle before dispatch, ledger and budget within capacity among 21 total sources", async () => {
         const f = publishedCatalog(), { run, execute } = handler(f);
-        expect(await run("합성 탐험숲 신청 가능한가요")).toBe(HANDOFF);
-        expect(execute.mock.calls.map(([call]) => call.name)).toEqual(["list_public_programs", "list_public_classes"]);
-        expect(f.state.aiServiceRequest[0]).toMatchObject({ status: "SETTLED", dispatched: true });
-        expect(f.state.aiServiceBudgetMonth[0]).toMatchObject({ usedKrw: 0, reservedKrw: 0 });
+        expect(await run("합성 탐험숲 신청 가능한가요")).toBe(GENERAL_HANDOFF);
+        expect(execute).not.toHaveBeenCalled();
+        expect(f.state.aiServiceRequest).toHaveLength(0);
+        expect(f.state.aiServiceBudgetMonth).toHaveLength(0);
     });
 
     it("validates an exact twentieth program across all 21 sources and detects a later name collision", async () => {
@@ -97,7 +99,7 @@ describe("complete catalog capacity: 20 programs and 20 classes, with overflow s
         ["PROGRAMS", "야호 public-class-00 신청 가능한가요"],
         ["CLASSES", "합성 탐험숲 신청 가능한가요"],
         ["CLASSES", "야호 public-class-00 신청 가능한가요"],
-    ] as const)("hands off %s overflow for %s before dispatch, including a conflicting twenty-first source", async (kind, question) => {
+    ] as const)("hands off %s request %s before dispatch, ledger and budget with a conflicting twenty-first source present", async (kind, question) => {
         const f = publishedCatalog(kind === "PROGRAMS" ? 21 : 20, kind === "CLASSES" ? 21 : 1, true);
         if (kind === "PROGRAMS") {
             f.state.program[20].name = f.state.program[0].name;
@@ -108,10 +110,10 @@ describe("complete catalog capacity: 20 programs and 20 classes, with overflow s
             expect(f.state.classSchedule.filter(row => row.programId === "program-0")).toHaveLength(2);
         }
         const { run, execute } = handler(f);
-        expect(await run(question)).toBe(HANDOFF);
-        expect(execute.mock.calls.map(([call]) => call.name)).toEqual(["list_public_programs"]);
-        expect(f.state.aiServiceRequest[0]).toMatchObject({ status: "FAILED", dispatched: false });
-        expect(f.state.aiServiceBudgetMonth[0]).toMatchObject({ usedKrw: 0, reservedKrw: 0, unknownCount: 0 });
+        expect(await run(question)).toBe(GENERAL_HANDOFF);
+        expect(execute).not.toHaveBeenCalled();
+        expect(f.state.aiServiceRequest).toHaveLength(0);
+        expect(f.state.aiServiceBudgetMonth).toHaveLength(0);
         expect(f.state.aiServiceDailyMetric.some(row => row.category === "AVAILABILITY" || row.category === "CLASSES")).toBe(false);
     });
 
@@ -133,14 +135,19 @@ describe("complete catalog capacity: 20 programs and 20 classes, with overflow s
     it("hands off new overflow at the final freshness read while settling as known at 0 KRW", async () => {
         const f = publishedCatalog(), tools = createTools(f.db, "PREVIEW", () => now);
         const { run, execute } = handler(f);
+        let injectedAfterSuccess = false;
         execute.mockImplementation(async (call, abort) => {
-            if (execute.mock.calls.length === 4) {
+            const result = await tools.execute(call, abort);
+            if (execute.mock.calls.length === 1) {
+                expect(result).toEqual({ kind: "AVAILABILITY", status: "UNKNOWN" });
+                injectedAfterSuccess = true;
                 f.seed("aiServiceClassPublication", { ...f.state.aiServiceClassPublication[0], id: "later-public-class", classScheduleId: "later-class" });
             }
-            return tools.execute(call, abort);
+            return result;
         });
-        expect(await run("야호 public-class-19 신청 가능한가요")).toBe(HANDOFF);
-        expect(execute).toHaveBeenCalledTimes(4);
+        expect(await run("야호 public-class-19 신청 가능한가요")).toBe(GENERAL_HANDOFF);
+        expect(execute).toHaveBeenCalledTimes(1);
+        expect(injectedAfterSuccess).toBe(true);
         expect(f.state.aiServiceRequest[0]).toMatchObject({ status: "SETTLED", dispatched: true });
         expect(f.state.aiServiceBudgetMonth[0]).toMatchObject({ usedKrw: 0, reservedKrw: 0, unknownCount: 0 });
     });
@@ -153,4 +160,8 @@ describe("complete catalog capacity: 20 programs and 20 classes, with overflow s
         }
         expect((await preload(f)).map(row => "items" in row ? row.items.length : 0)).toEqual([1, 20]);
     });
+});
+
+describe("frozen guard fixtures", () => {
+    it.each(["S30", "S31", "S32", "S33", "S34", "S35", "S36"])("fixture %s", id => checkGuard(id));
 });

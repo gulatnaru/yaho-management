@@ -1,17 +1,19 @@
 import { validateSyntheticScope } from "@/server/ai-service/synthetic-scope";
 import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createLiveDependencies } from "@/server/ai-service/factory";
 import { handleSkill, type Dependencies } from "@/server/ai-service/handler";
-import { HANDOFF } from "@/server/ai-service/contracts";
+import { decide, GENERAL_HANDOFF } from "@/server/ai-service/guard-v2";
 import { syntheticContext } from "@/tests/eval/ai-service/synthetic";
 import { fakeDb, seedConfig } from "./fake-db";
 
 const secret = "synthetic-factory-secret-0123456789abcdef";
+const preparationText = readFileSync(new URL("../../fixtures/approved-guidance-v1/preparation-v1.txt", import.meta.url), "utf8");
 const botId = "synthetic-bot";
 const headers = () => new Headers({ "x-yaho-skill-key": secret });
 const raw = JSON.stringify({ bot: { id: botId },
-    userRequest: { utterance: "야호 준비물을 알려 주세요", user: { id: "synthetic-guardian" } },
+    userRequest: { utterance: "야호 준비물 알려 주세요", user: { id: "synthetic-guardian" } },
     action: { id: "synthetic-action", name: "synthetic" } });
 
 const scope = validateSyntheticScope(JSON.stringify({ bot: { id: "synthetic-bot" }, userRequest: { user: { id: "synthetic-test-run" }, block: { id: "synthetic-block" }, utterance: "야호 준비물을 알려 주세요" } }), { AI_SERVICE_SYNTHETIC_RUN_ID: "test-run", AI_SERVICE_SYNTHETIC_EXPIRES_AT: "2099-01-01T00:00:00Z" });
@@ -35,6 +37,10 @@ beforeEach(() => { vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", {
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.useRealTimers(); });
 
 describe("live factory (stubbed fetch only, no live OpenAI call)", () => {
+    it("allows the preparation input fixtures", () => {
+        expect(decide("야호 준비물을 알려 주세요").verdict).toBe("ALLOW");
+        expect(decide("야호 준비물 알려 주세요").verdict).toBe("ALLOW");
+    });
     it("F-1 builds deps without an API key and grounds a reply deterministically through handleSkill", async () => {
         const context = syntheticContext();
         seedConfig(context.fake);
@@ -44,7 +50,7 @@ describe("live factory (stubbed fetch only, no live OpenAI call)", () => {
         const deps = createLiveDependencies({ env: liveEnv(), db: context.fake.db, environment: "PREVIEW", botId, scope });
         expect("provider" in deps).toBe(false);
         const result = await handleSkill(headers(), raw, "factory-test-request-0001", deps);
-        expect(result.template.outputs[0].simpleText.text).toBe("합성 안내: 움직이기 편한 복장과 신발을 준비해 주세요.");
+        expect(result.template.outputs[0].simpleText.text).toBe(preparationText);
         expect(context.fake.state.aiServiceRequest[0]).toMatchObject({ status: "SETTLED", dispatched: true, usedKrw: 0 });
         expect(fetch).not.toHaveBeenCalled();
     });
@@ -56,7 +62,7 @@ describe("live factory (stubbed fetch only, no live OpenAI call)", () => {
         const deps = createLiveDependencies({ env: liveEnv(), db: context.fake.db, environment: "PREVIEW", botId, scope });
         expect("provider" in deps).toBe(false);
         const result = await handleSkill(headers(), raw, "factory-test-request-0002", deps);
-        expect(result.template.outputs[0].simpleText.text).toBe("합성 안내: 움직이기 편한 복장과 신발을 준비해 주세요.");
+        expect(result.template.outputs[0].simpleText.text).toBe(preparationText);
         expect(context.fake.state.aiServiceRequest[0].status).toBe("SETTLED");
         expect(fetch).not.toHaveBeenCalled();
     });
@@ -96,7 +102,7 @@ describe("live factory (stubbed fetch only, no live OpenAI call)", () => {
         const deps: Dependencies = createLiveDependencies({ env: liveEnv(), db: context.fake.db, environment: "PREVIEW", botId, scope });
         const wrong = new Headers({ "x-yaho-skill-key": "synthetic-wrong-secret-0123456789abcdef" });
         const result = await handleSkill(wrong, raw, "factory-test-request-0005", deps);
-        expect(result.template.outputs[0].simpleText.text).toBe(HANDOFF);
+        expect(result.template.outputs[0].simpleText.text).toBe(GENERAL_HANDOFF);
         expect(context.fake.state.aiServiceRequest).toHaveLength(0);
         expect(fetch).not.toHaveBeenCalled();
     });

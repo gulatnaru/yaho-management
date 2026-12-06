@@ -73,7 +73,7 @@ describe("ADMIN retained request summary", () => {
         expect(spies.count).toHaveBeenCalledWith({ where: { environment: "PRODUCTION", expiresAt: { lte: now } } });
         expect(state.summary.asOf).toBe(now);
         expect(transact).toHaveBeenCalledTimes(1);
-        expect(transact).toHaveBeenCalledWith(expect.any(Function), { maxWait: 50, timeout: 250 });
+        expect(transact).toHaveBeenCalledWith(expect.any(Function), { maxWait: 50, timeout: 250, isolationLevel: "ReadCommitted" });
         expect(spies.execute.mock.calls).toEqual([
             [["SET LOCAL statement_timeout = '180ms'"]],
             [["SET LOCAL lock_timeout = '50ms'"]],

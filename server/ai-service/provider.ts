@@ -29,7 +29,7 @@ const parameters = [
 const descriptions = [
     "List approved programs. Use for program names/descriptions. Not schedules, availability, guidance, cancellation/payment/refund/private data. Args: empty.",
     "List approved class times/locations. Use for schedules. Not availability, program descriptions, guidance, cancellation/payment/refund/private data. programHandle: requested catalog program only, null for all; never guess.",
-    "Read AVAILABLE/UNAVAILABLE/UNKNOWN. Use for one clearly requested class. Not seat counts, booking, cancellation/payment/refund/private data. classHandle: unambiguous requested catalog class only.",
+    "Read availability (always UNKNOWN). Use for one clearly requested class. Not seat counts, booking, cancellation/payment/refund/private data. classHandle: unambiguous requested catalog class only.",
     "Read approved guidance. Use for one explicit topic: POLICY general rules, PREPARATION items/clothing, RAIN wet weather. Not cancellation/payment/refund/private data or mixed topics. topic must match request.",
 ];
 export const RESPONSE_TOOLS = names.map((name, index) => ({ type: "function", name, strict: true,

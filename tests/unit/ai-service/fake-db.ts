@@ -58,8 +58,8 @@ function apply(row: Row, data: Row) {
 export function fakeDb() {
     const state: Record<string, Row[]> = Object.fromEntries(modelNames.map(n => [n, []]));
     const operations: string[] = [];
-    let serial = Promise.resolve(), failure: string | null = null;
-    const tx: Record<string, unknown> = { $queryRaw: async () => [], $executeRaw: async () => { operations.push("lock"); return 1; } };
+    let serial = Promise.resolve(), failure: string | null = null, serverNow = now;
+    const tx: Record<string, unknown> = { $queryRaw: async () => [{ now: serverNow }], $executeRaw: async () => { operations.push("lock"); return 1; } };
     // NOTE (D-12): the fake TransactionClient deliberately has NO nested
     // $transaction. A real Prisma TransactionClient has no $transaction
     // method at runtime, so any code that calls tx.$transaction must fail
@@ -155,7 +155,7 @@ export function fakeDb() {
                 release();
             }
         } } as unknown as Database;
-    return { db, state, operations, failNext: (name: string) => { failure = name; }, seed: (name: string, row: Row) => state[name].push(structuredClone(row)) };
+    return { db, state, operations, setServerNow: (value: Date) => { serverNow = value; }, failNext: (name: string) => { failure = name; }, seed: (name: string, row: Row) => state[name].push(structuredClone(row)) };
 }
 export const now = new Date("2026-10-15T00:00:00Z");
 export function seedConfig(fake: ReturnType<typeof fakeDb>, environment = "PREVIEW") {

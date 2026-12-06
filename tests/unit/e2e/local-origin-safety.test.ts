@@ -1,9 +1,30 @@
-import { spawnSync } from "node:child_process";
+import { spawnSync, type SpawnSyncOptionsWithStringEncoding } from "node:child_process";
+import { closeSync, mkdtempSync, openSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { assertLocalE2eBaseUrl } from "@/lib/e2e/local-origin-safety";
 import { playwrightCliPath } from "@/lib/e2e/preview-runner";
 
 const localDatabaseUrl = "postgresql://yaho_e2e:not-a-real-password@127.0.0.1:55432/yaho_e2e";
+
+function spawnWithFileOutput(command: string, args: string[], options: SpawnSyncOptionsWithStringEncoding) {
+  const directory = mkdtempSync(join(tmpdir(), "yaho-playwright-output-"));
+  let outFd: number | undefined;
+  let errFd: number | undefined;
+  try {
+    const stdoutPath = join(directory, "stdout");
+    const stderrPath = join(directory, "stderr");
+    outFd = openSync(stdoutPath, "w");
+    errFd = openSync(stderrPath, "w");
+    const result = spawnSync(command, args, { ...options, stdio: ["ignore", outFd, errFd] });
+    return { ...result, stdout: readFileSync(stdoutPath, "utf8"), stderr: readFileSync(stderrPath, "utf8") };
+  } finally {
+    if (outFd !== undefined) closeSync(outFd);
+    if (errFd !== undefined) closeSync(errFd);
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
 
 function listE2eTests(baseUrl: string | undefined) {
   const environment: NodeJS.ProcessEnv = {
@@ -25,7 +46,7 @@ function listE2eTests(baseUrl: string | undefined) {
   if (baseUrl === undefined) delete environment.PLAYWRIGHT_BASE_URL;
   else environment.PLAYWRIGHT_BASE_URL = baseUrl;
 
-  return spawnSync(process.execPath, [playwrightCliPath(), "test", "--list"], {
+  return spawnWithFileOutput(process.execPath, [playwrightCliPath(), "test", "--list"], {
     cwd: process.cwd(),
     env: environment,
     encoding: "utf8",
@@ -35,7 +56,7 @@ function listE2eTests(baseUrl: string | undefined) {
 describe("Playwright local origin safety", () => {
   it("allows the default local webServer origin", () => {
     expect(assertLocalE2eBaseUrl(undefined)).toBe("http://127.0.0.1:3000");
-    expect(spawnSync(process.execPath, [playwrightCliPath(), "--version"], { encoding: "utf8" }).status).toBe(0);
+    expect(spawnWithFileOutput(process.execPath, [playwrightCliPath(), "--version"], { encoding: "utf8" }).status).toBe(0);
     expect(listE2eTests(undefined).status).toBe(0);
   }, 30_000);
 

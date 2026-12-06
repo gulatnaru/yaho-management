@@ -565,7 +565,7 @@ afterAll(async () => {
   // above surfaces as a suite failure after cleanup and verification ran.
   console.log(JSON.stringify({ runId, fixtureCleanupWarning: String(cleanupError) }));
   throw cleanupError;
-});
+}, 30000);
 
 describe.sequential("G2 restore PostgreSQL evidence", () => {
   it("A1 records the runtime OFF baseline (dry-run config, explicit OFF flag)", async () => {

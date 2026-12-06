@@ -1,9 +1,14 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
+import { decide } from "@/server/ai-service/guard-v2";
 import { handleSkill, type Dependencies } from "@/server/ai-service/handler";
 import { fakeDb, now, seedConfig } from "./fake-db";
 
 describe("authentication secret persistence boundary", () => {
+    it("allows the preparation input fixtures", () => {
+        expect(decide("야호 준비물을 알려 주세요").verdict).toBe("ALLOW");
+        expect(decide("야호 준비물 알려 주세요").verdict).toBe("ALLOW");
+    });
     it("keeps secret, header and their hashes out of stored rows, logs and replies", async () => {
         const f = fakeDb();
         seedConfig(f);
@@ -13,7 +18,7 @@ describe("authentication secret persistence boundary", () => {
         const dependencies: Dependencies = { db: f.db, environment: "PREVIEW", secret: prod, testSecret: test, botId: "synthetic-bot", clock: () => now,
             keys: { encryption: { v1: Buffer.alloc(32, 1) }, hmac: { v1: Buffer.alloc(32, 2) }, activeEncryption: "v1", activeHmac: "v1" },
             tools: { execute: vi.fn(async call => call.name === "list_public_programs" ? { kind: "PROGRAMS" as const, items: [] } : call.name === "list_public_classes" ? { kind: "CLASSES" as const, items: [] } : { kind: "GUIDANCE" as const, content: "합성 안내" }) } };
-        const raw = JSON.stringify({ bot: { id: "synthetic-bot" }, userRequest: { utterance: "야호 준비물을 알려 주세요", user: { id: "synthetic-subject" } }, action: { id: "synthetic-action", name: "synthetic" } });
+        const raw = JSON.stringify({ bot: { id: "synthetic-bot" }, userRequest: { utterance: "야호 준비물 알려 주세요", user: { id: "synthetic-subject" } }, action: { id: "synthetic-action", name: "synthetic" } });
         const logs: unknown[] = [];
         const spies = ["log", "warn", "error", "info"].map(name => vi.spyOn(console, name as "log" | "warn" | "error" | "info").mockImplementation((...args: unknown[]) => { logs.push(args); }));
         try {

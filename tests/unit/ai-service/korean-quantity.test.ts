@@ -49,47 +49,49 @@ describe("complete bounded native Korean quantity grammar", () => {
         expect(safePublicText("10월 15일 오전 10시 준비 안내")).toBe("10월 15일 오전 10시 준비 안내");
         expect(safePublicText("합성 숲 12번 출구", 120, "LOCATION")).toBe("합성 숲 12번 출구");
         expect(safePublicText("B동 2층 104호", 120, "LOCATION")).toBe("B동 2층 104호");
-        for (const status of ["AVAILABLE", "UNAVAILABLE", "UNKNOWN"])
-            expect(() => groundedReply({ kind: "AVAILABILITY", status })).not.toThrow();
+        expect(() => groundedReply({ kind: "AVAILABILITY", status: "UNKNOWN" })).not.toThrow();
+        for (const status of ["AVAILABLE", "UNAVAILABLE"])
+            expect(() => groundedReply({ kind: "AVAILABILITY", status })).toThrow();
     });
 });
 describe("Review3 actual public boundaries", () => {
     const examples = ["쉰 개의 자리가 있습니다.", "두 곳의 자리가 있습니다.", "둘만 신청 가능합니다."];
-    it.each(examples)("allows exact guidance and Program quantity: %s", async (content) => {
+    it.each(examples)("blocks unverified Program quantity: %s", async (content) => {
         const f = fakeDb(), transport = vi.fn(async () => ({ status: "completed", output: [], usage: { input_tokens: 10, output_tokens: 1 } }));
         await saveGuidance(f.db, "PREVIEW", actor, { topic: "PREPARATION", content, approved: true, expectedVersion: 0 });
-        expect(groundedReply(await createTools(f.db, "PREVIEW", () => now).execute(call, signal()))).toBe(content);
-        expect(groundedReply({ kind: "GUIDANCE", content })).toBe(content);
+        await expect(createTools(f.db, "PREVIEW", () => now).execute(call, signal())).rejects.toThrow("AI_SERVICE_DENIED");
+        expect(groundedReply({ kind: "GUIDANCE", content })).toBe("확인 가능한 안내가 없습니다. 담당자에게 문의해 주세요.");
         const source = { id: "p", name: content, description: null, status: "ACTIVE", updatedAt: now };
         f.seed("program", source);
         await savePublication(f.db, "PREVIEW", actor, { kind: "PROGRAM", id: "p", enabled: true, expectedVersion: 0 });
-        expect(groundedReply(await createTools(f.db, "PREVIEW", () => now).execute({ name: "list_public_programs", args: {} }, signal()))).toBe(content);
+        await expect(createTools(f.db, "PREVIEW", () => now).execute({ name: "list_public_programs", args: {} }, signal())).rejects.toThrow("AI_SERVICE_DENIED");
         const catalog = { kind: "PROGRAMS" as const, items: [{ handle: "public-p", name: content, description: null }] };
-        await openAiProvider("gpt-6-luna", transport).classify({ utterance: "야호 프로그램", signal: signal(), catalog: [catalog] });
-        expect(transport).toHaveBeenCalledTimes(1);
-        expect(groundedReply(catalog)).toBe(content);
+        await expect(openAiProvider("gpt-6-luna", transport).classify({ utterance: "야호 프로그램", signal: signal(), catalog: [catalog] })).rejects.toThrow("AI_SERVICE_DENIED");
+        expect(transport).not.toHaveBeenCalled();
+        expect(() => groundedReply(catalog)).toThrow("AI_SERVICE_DENIED");
     });
     it.each(["최대 수용량은 충분합니다.", "현재 참가한 가족은 많습니다.", "모집 규모는 내부 정보입니다."])("allows quantity concepts without digits: %s", text => expect(safePublicText(text)).toBe(text));
 });
 describe("Review4 numeric assertion and raw capacity projection", () => {
-    it.each(["현재 자리는 삼입니다.", "현재 자리는 십입니다.", "현재 자리는 백입니다."])("allows guidance/Program/catalog/final exact assertion %s", async (content) => {
+    it.each(["현재 자리는 삼입니다.", "현재 자리는 십입니다.", "현재 자리는 백입니다."])("blocks unverified numeric assertion %s", async (content) => {
         const f = fakeDb(), transport = vi.fn(async () => ({ status: "completed", output: [], usage: { input_tokens: 10, output_tokens: 1 } }));
         await saveGuidance(f.db, "PREVIEW", actor, { topic: "PREPARATION", content, approved: true, expectedVersion: 0 });
-        expect(groundedReply(await createTools(f.db, "PREVIEW", () => now).execute(call, signal()))).toBe(content);
-        expect(groundedReply({ kind: "GUIDANCE", content })).toBe(content);
+        await expect(createTools(f.db, "PREVIEW", () => now).execute(call, signal())).rejects.toThrow("AI_SERVICE_DENIED");
+        expect(groundedReply({ kind: "GUIDANCE", content })).toBe("확인 가능한 안내가 없습니다. 담당자에게 문의해 주세요.");
         const source = { id: "p", name: content, description: null, status: "ACTIVE", updatedAt: now };
         f.seed("program", source);
         await savePublication(f.db, "PREVIEW", actor, { kind: "PROGRAM", id: "p", enabled: true, expectedVersion: 0 });
-        expect(groundedReply(await createTools(f.db, "PREVIEW", () => now).execute({ name: "list_public_programs", args: {} }, signal()))).toBe(content);
+        await expect(createTools(f.db, "PREVIEW", () => now).execute({ name: "list_public_programs", args: {} }, signal())).rejects.toThrow("AI_SERVICE_DENIED");
         const catalog = { kind: "PROGRAMS" as const, items: [{ handle: "public-p", name: content, description: null }] };
-        await openAiProvider("gpt-6-luna", transport).classify({ utterance: "야호 프로그램", signal: signal(), catalog: [catalog] });
-        expect(transport).toHaveBeenCalledTimes(1);
-        expect(groundedReply(catalog)).toBe(content);
+        await expect(openAiProvider("gpt-6-luna", transport).classify({ utterance: "야호 프로그램", signal: signal(), catalog: [catalog] })).rejects.toThrow("AI_SERVICE_DENIED");
+        expect(transport).not.toHaveBeenCalled();
+        expect(() => groundedReply(catalog)).toThrow("AI_SERVICE_DENIED");
     });
     it.each(["현재 자리는 담당자 정보입니다.", "좌석 정보는 담당자가 안내합니다.", "전체 정원과 수용량은 운영 정보입니다.", "자리는 담당자 정보입니다.", "자리는 삼이라고 합니다.", "자리는 三이라고 합니다."])("allows raw capacity quantity concepts: %s", text => expect(safePublicText(text)).toBe(text));
     it.each(["예약 신청은 담당자 확인 후 확정됩니다.", "프로그램과 일정 안내는 담당자에게 문의해 주세요.", "신청 정보 변경은 담당자에게 문의해 주세요."])("preserves generic reservation process through approved guidance: %s", async (content) => {
         const f = fakeDb();
         await saveGuidance(f.db, "PREVIEW", actor, { topic: "PREPARATION", content, approved: true, expectedVersion: 0 });
-        expect(groundedReply(await createTools(f.db, "PREVIEW", () => now).execute(call, signal()))).toBe(content);
+        await expect(createTools(f.db, "PREVIEW", () => now).execute(call, signal())).rejects.toThrow("AI_SERVICE_DENIED");
+        expect(groundedReply({ kind: "GUIDANCE", content })).toBe("확인 가능한 안내가 없습니다. 담당자에게 문의해 주세요.");
     });
 });

@@ -6,6 +6,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { createServer } from "node:net";
 import { realRequestPayload } from "@/tests/unit/ai-service/real-request-fixture";
 import { skillHandoffCard } from "@/server/ai-service/contracts";
+import { GENERAL_HANDOFF } from "@/server/ai-service/guard-v2";
 import { reconcileMonth, settle } from "@/server/ai-service/ledger";
 
 const db = new PrismaClient();
@@ -121,7 +122,7 @@ test.describe.serial("isolated synthetic Skill HTTP boundary", () => {
         const before = await db.aiServiceRequest.count();
         const response = await request.post("/api/ai-service/v1/skill", { data: body, headers: { "x-yaho-skill-key": testSecret } });
         expect(response.status()).toBe(200);
-        expect(JSON.stringify(await response.json())).toContain("합성 안내: 움직이기 편한 복장과 신발을 준비해 주세요.");
+        expect(JSON.stringify(await response.json())).toContain("**야호 숲체험 준비물 안내**");
         expect(await db.aiServiceRequest.count()).toBe(before + 1);
         expect(await db.aiServiceRequest.findFirstOrThrow()).toMatchObject({ authKind: "test", status: "SETTLED", usedKrw: 0 });
         expect(await db.aiServiceDeletionAudit.count()).toBe(0);
@@ -166,7 +167,7 @@ test.describe.serial("isolated synthetic Skill HTTP boundary", () => {
         await visitAiService(page, page.getByText("환경: PREVIEW", { exact: false }));
         const response = await request.post("/api/ai-service/v1/skill", { data: rain, headers: { "x-yaho-skill-key": testSecret } });
         expect(response.status()).toBe(200);
-        expect(await response.json()).toEqual(skillHandoffCard());
+        expect(await response.json()).toEqual(skillHandoffCard(GENERAL_HANDOFF));
         expect(await db.aiServiceRequest.count()).toBe(before);
         expect(await db.aiServiceBudgetMonth.findMany({ orderBy: { month: "asc" } })).toEqual(ledger);
         expect(await db.aiServiceConfig.findUniqueOrThrow({ where: { environment: "PREVIEW" } })).toMatchObject({ paused: true, schedulerEnabled: false });

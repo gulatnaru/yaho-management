@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createSyntheticTools, validateSyntheticScope, type SyntheticScope } from "@/server/ai-service/synthetic-scope";
 import { realRequestPayload } from "./real-request-fixture";
@@ -49,6 +50,14 @@ describe("server-owned synthetic execution scope", () => {
         expect(await tools.execute({ name: "get_approved_guidance", args: { topic: "PREPARATION" } }, signal)).toMatchObject({ kind: "GUIDANCE" });
         await expect(tools.execute({ name: "get_class_availability", args: { classHandle: "other-run-class" } }, signal)).rejects.toThrow();
         await expect(tools.execute({ name: "list_public_classes", args: { programHandle: "other-run-program" } }, signal)).rejects.toThrow();
+    });
+    it("returns registered guidance contents for preparation and rain", async () => {
+        const tools = createSyntheticTools(validate(fixture()));
+        const signal = new AbortController().signal;
+        const preparation = readFileSync(new URL("../../fixtures/approved-guidance-v1/preparation-v1.txt", import.meta.url), "utf8");
+        const rain = readFileSync(new URL("../../fixtures/approved-guidance-v1/rain-v1.txt", import.meta.url), "utf8");
+        expect(await tools.execute({ name: "get_approved_guidance", args: { topic: "PREPARATION" } }, signal)).toEqual({ kind: "GUIDANCE", content: preparation });
+        expect(await tools.execute({ name: "get_approved_guidance", args: { topic: "RAIN" } }, signal)).toEqual({ kind: "GUIDANCE", content: rain });
     });
     it("rejects forged scope objects", () => {
         expect(() => createSyntheticTools({} as SyntheticScope)).toThrow();

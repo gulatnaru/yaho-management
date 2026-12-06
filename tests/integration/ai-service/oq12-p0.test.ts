@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PrismaClient } from "@prisma/client";
@@ -20,7 +21,7 @@ const keys = { encryption: { v1: Buffer.alloc(32, 1) }, hmac: { v1: Buffer.alloc
 const suffix = randomUUID().replaceAll("-", "").slice(0, 12);
 const subject = `synthetic-subject-${suffix}`;
 const subjectHashes = hashes(keys, "subject", "PREVIEW", subject);
-const guidance = "합성 준비물은 모자입니다.";
+const guidance = readFileSync(new URL("../../fixtures/approved-guidance-v1/preparation-v1.txt", import.meta.url), "utf8");
 const cronSecret = "synthetic-cron-secret";
 
 async function auditCount() {
@@ -45,7 +46,7 @@ beforeAll(async () => {
     });
     await db.aiServiceConfig.upsert({
         where: { environment: "PREVIEW" },
-        update: { paused: false, schedulerEnabled: false, provider: "TEST_DOUBLE", model: "gpt-6-luna" },
+        update: { paused: false, schedulerEnabled: false, provider: "TEST_DOUBLE", model: "gpt-6-luna", fxCheckedAt: now },
         create: { environment: "PREVIEW", paused: false, schedulerEnabled: false, provider: "TEST_DOUBLE", model: "gpt-6-luna",
             priceVersion: "price-v1", version: 1, inputNanoUsdPerToken: 100, outputNanoUsdPerToken: 500,
             fxMilliKrwPerUsd: 1400000, fxCheckedAt: now, fxSource: "synthetic-bank", updatedById: "synthetic-admin" },

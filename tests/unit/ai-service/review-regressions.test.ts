@@ -19,32 +19,31 @@ const numericTexts = [
 const guidanceCall = { name: "get_approved_guidance" as const, args: { topic: "PREPARATION" as const } };
 const signal = () => new AbortController().signal;
 describe("Review1-M1 numeric free text fails closed", () => {
-    it.each(numericTexts)("allows numeric text at approval/read/grounding: %s", async (content) => {
+    it.each(numericTexts)("blocks numeric free text at grounding: %s", async (content) => {
         const f = fakeDb();
         await saveGuidance(f.db, "PREVIEW", actor, { topic: "PREPARATION", content, approved: true, expectedVersion: 0 });
-        const normalized = safePublicText(content);
-        expect(groundedReply(await createTools(f.db, "PREVIEW", () => now).execute(guidanceCall, signal()))).toBe(normalized);
-        expect(groundedReply({ kind: "GUIDANCE", content })).toBe(normalized);
-        expect(groundedReply({ kind: "PROGRAMS", items: [{ handle: "p", name: content, description: null }] })).toBe(normalized);
-        expect(groundedReply({ kind: "CLASSES", items: [{ handle: "c", programHandle: "p", startsAt: now.toISOString(), endsAt: now.toISOString(), location: content }] })).toContain(normalized);
+        await expect(createTools(f.db, "PREVIEW", () => now).execute(guidanceCall, signal())).rejects.toThrow("AI_SERVICE_DENIED");
+        expect(groundedReply({ kind: "GUIDANCE", content })).toBe("확인 가능한 안내가 없습니다. 담당자에게 문의해 주세요.");
+        expect(() => groundedReply({ kind: "PROGRAMS", items: [{ handle: "p", name: content, description: null }] })).toThrow("AI_SERVICE_DENIED");
+        expect(() => groundedReply({ kind: "CLASSES", items: [{ handle: "c", programHandle: "p", startsAt: now.toISOString(), endsAt: now.toISOString(), location: content }] })).toThrow("AI_SERVICE_DENIED");
     });
     it.each(["10월 15일 오전 10시 준비 안내", "２０２６년１０월１５일１０시", "2026년 10월 15일 오전 10시 05분"])("preserves entire valid date/time guidance through actual flow: %s", async (content) => {
         const f = fakeDb();
         await saveGuidance(f.db, "PREVIEW", actor, { topic: "PREPARATION", content, approved: true, expectedVersion: 0 });
-        const result = await createTools(f.db, "PREVIEW", () => now).execute(guidanceCall, signal());
-        expect(groundedReply(result)).toBe(content.normalize("NFKC"));
+        await expect(createTools(f.db, "PREVIEW", () => now).execute(guidanceCall, signal())).rejects.toThrow("AI_SERVICE_DENIED");
+        expect(groundedReply({ kind: "GUIDANCE", content })).toBe("확인 가능한 안내가 없습니다. 담당자에게 문의해 주세요.");
     });
     it.each(["2월 30일 준비 안내", "13월 15일 준비 안내", "오전 0시 준비 안내", "24시 준비 안내", "10시 60분 준비 안내", "30", "10월 15일 8", "어린이 8 프로그램", "모집 안내 8월 8일"])("allows arbitrary digits without validating schedule semantics: %s", text => expect(safePublicText(text)).toBe(text));
     it.each(["합성 숲 12번 출구", "B동 2층 104호", "합성로 123-4"])("allows numeric location in both text kinds: %s", text => {
         expect(safePublicText(text, 120, "LOCATION")).toBe(text);
         expect(safePublicText(text)).toBe(text);
     });
-    it("allows numeric source approval and model catalog", async () => {
+    it("does not send numeric source text in the model catalog", async () => {
         const f = fakeDb(), transport = vi.fn(async () => response({ input_tokens: 10, output_tokens: 1 }));
         f.seed("program", { id: "p", name: "참가 가능 수: 8", description: null, status: "ACTIVE", updatedAt: now });
         await savePublication(f.db, "PREVIEW", actor, { kind: "PROGRAM", id: "p", enabled: true, expectedVersion: 0 });
-        await openAiProvider("gpt-6-luna", transport).classify({ utterance: "야호 프로그램", signal: signal(), catalog: [{ kind: "PROGRAMS", items: [{ handle: "p", name: "현재 예약된 건은 3건입니다.", description: null }] }] });
-        expect(transport).toHaveBeenCalledTimes(1);
+        await expect(openAiProvider("gpt-6-luna", transport).classify({ utterance: "야호 프로그램", signal: signal(), catalog: [{ kind: "PROGRAMS", items: [{ handle: "p", name: "현재 예약된 건은 3건입니다.", description: null }] }] })).rejects.toThrow("AI_SERVICE_DENIED");
+        expect(transport).not.toHaveBeenCalled();
     });
 });
 function keys(): Keys { return { encryption: { v1: Buffer.alloc(32, 1) }, hmac: { v1: Buffer.alloc(32, 2) }, activeEncryption: "v1", activeHmac: "v1" }; }
@@ -131,14 +130,13 @@ describe("Review1-M2 premium usage is charged or held", () => {
 });
 
 describe("QA3 numeric provenance and notation-independent private counts", () => {
-    it.each(["Ⅷ", "ⅷ", "㆒", "㆓", "〸", "〹", "VIII", "여덟"])("allows count notation %s at approval/read/catalog/grounding", async notation => {
+    it.each(["Ⅷ", "ⅷ", "㆒", "㆓", "〸", "〹", "VIII", "여덟"])("blocks count notation %s at the catalog boundary", async notation => {
         const content = "참가 가능 수: " + notation, f = fakeDb(), transport = vi.fn(async () => response({ input_tokens: 10, output_tokens: 1 }));
         await saveGuidance(f.db, "PREVIEW", actor, { topic: "PREPARATION", content, approved: true, expectedVersion: 0 });
-        const normalized = safePublicText(content);
-        expect(groundedReply(await createTools(f.db, "PREVIEW", () => now).execute(guidanceCall, signal()))).toBe(normalized);
-        expect(groundedReply({ kind: "GUIDANCE", content })).toBe(normalized);
-        await openAiProvider("gpt-6-luna", transport).classify({ utterance: "야호 프로그램", signal: signal(), catalog: [{ kind: "PROGRAMS", items: [{ handle: "p", name: content, description: null }] }] });
-        expect(transport).toHaveBeenCalledTimes(1);
+        await expect(createTools(f.db, "PREVIEW", () => now).execute(guidanceCall, signal())).rejects.toThrow("AI_SERVICE_DENIED");
+        expect(groundedReply({ kind: "GUIDANCE", content })).toBe("확인 가능한 안내가 없습니다. 담당자에게 문의해 주세요.");
+        await expect(openAiProvider("gpt-6-luna", transport).classify({ utterance: "야호 프로그램", signal: signal(), catalog: [{ kind: "PROGRAMS", items: [{ handle: "p", name: content, description: null }] }] })).rejects.toThrow("AI_SERVICE_DENIED");
+        expect(transport).not.toHaveBeenCalled();
     });
     it("allows Unicode Numbers whose NFKC loses numeric classification", () => {
         const numbers: string[] = [];
@@ -163,8 +161,9 @@ describe("QA3 numeric provenance and notation-independent private counts", () =>
         expect(safePublicText("１０월１５일 오전１０시 준비 안내")).toBe("10월15일 오전10시 준비 안내");
         expect(safePublicText("합성 숲 12번 출구", 120, "LOCATION")).toBe("합성 숲 12번 출구");
         expect(safePublicText("B동 2층 104호", 120, "LOCATION")).toBe("B동 2층 104호");
-        for (const status of ["AVAILABLE", "UNAVAILABLE", "UNKNOWN"])
-            expect(() => groundedReply({ kind: "AVAILABILITY", status })).not.toThrow();
+        expect(() => groundedReply({ kind: "AVAILABILITY", status: "UNKNOWN" })).not.toThrow();
+        for (const status of ["AVAILABLE", "UNAVAILABLE"])
+            expect(() => groundedReply({ kind: "AVAILABILITY", status })).toThrow();
     });
 });
 
@@ -178,20 +177,19 @@ describe("Review2 natural-language quantity boundary", () => {
     it.each(phrases)("allows quantity through approved guidance: %s", async content => {
         const f = fakeDb();
         await saveGuidance(f.db, "PREVIEW", actor, { topic: "PREPARATION", content, approved: true, expectedVersion: 0 });
-        expect(groundedReply(await createTools(f.db, "PREVIEW", () => now).execute(guidanceCall, signal()))).toBe(safePublicText(content));
-        expect(groundedReply({ kind: "GUIDANCE", content })).toBe(safePublicText(content));
+        await expect(createTools(f.db, "PREVIEW", () => now).execute(guidanceCall, signal())).rejects.toThrow("AI_SERVICE_DENIED");
+        expect(groundedReply({ kind: "GUIDANCE", content })).toBe("확인 가능한 안내가 없습니다. 담당자에게 문의해 주세요.");
     });
-    it("allows Program-name quantity at approval, projection, catalog and reply", async () => {
+    it("blocks a Program-name quantity at projection, catalog and reply", async () => {
         const f = fakeDb(), content = "여덟 개의 자리가 있습니다.", transport = vi.fn(async () => response({ input_tokens: 10, output_tokens: 1 }));
         const source = { id: "p", name: content, description: null, status: "ACTIVE", updatedAt: now };
         f.seed("program", source);
         await savePublication(f.db, "PREVIEW", actor, { kind: "PROGRAM", id: "p", enabled: true, expectedVersion: 0 });
-        const result = await createTools(f.db, "PREVIEW", () => now).execute({ name: "list_public_programs", args: {} }, signal());
-        expect(groundedReply(result)).toBe(content);
+        await expect(createTools(f.db, "PREVIEW", () => now).execute({ name: "list_public_programs", args: {} }, signal())).rejects.toThrow("AI_SERVICE_DENIED");
         const catalog = { kind: "PROGRAMS" as const, items: [{ handle: "public-p", name: content, description: null }] };
-        await openAiProvider("gpt-6-luna", transport).classify({ utterance: "야호 프로그램", signal: signal(), catalog: [catalog] });
-        expect(transport).toHaveBeenCalledTimes(1);
-        expect(groundedReply(catalog)).toBe(content);
+        await expect(openAiProvider("gpt-6-luna", transport).classify({ utterance: "야호 프로그램", signal: signal(), catalog: [catalog] })).rejects.toThrow("AI_SERVICE_DENIED");
+        expect(transport).not.toHaveBeenCalled();
+        expect(() => groundedReply(catalog)).toThrow("AI_SERVICE_DENIED");
     });
     it.each([
         "한낮에는 모자를 준비해 주세요.", "두꺼운 옷을 준비해 주세요.", "세심한 보호자 확인이 필요합니다.",
@@ -200,7 +198,8 @@ describe("Review2 natural-language quantity boundary", () => {
     ])("preserves ordinary guidance without treating ambiguous short syllables as numbers: %s", async content => {
         const f = fakeDb();
         await saveGuidance(f.db, "PREVIEW", actor, { topic: "PREPARATION", content, approved: true, expectedVersion: 0 });
-        expect(groundedReply(await createTools(f.db, "PREVIEW", () => now).execute(guidanceCall, signal()))).toBe(content);
+        await expect(createTools(f.db, "PREVIEW", () => now).execute(guidanceCall, signal())).rejects.toThrow("AI_SERVICE_DENIED");
+        expect(groundedReply({ kind: "GUIDANCE", content })).toBe("확인 가능한 안내가 없습니다. 담당자에게 문의해 주세요.");
     });
 });
 

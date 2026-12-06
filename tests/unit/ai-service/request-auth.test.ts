@@ -40,7 +40,7 @@ describe("server-issued request authentication", () => {
     });
     it("passes the same issued context through to the service", async () => {
         const context = authenticateSkillContext(headers(test), { prod, test }, "PREVIEW");
-        const service = vi.fn<SkillService>(async () => ({ version: "2.0", template: { outputs: [{ simpleText: { text: "안내" } }] } }));
+        const service = vi.fn<SkillService>(async () => ({ kind: "TEXT", reply: { version: "2.0", template: { outputs: [{ simpleText: { text: "안내" } }] } } }));
         await handleKakaoSkill(headers(test), JSON.stringify(realRequestPayload()), "synthetic-request-1234", deps(), service, context);
         expect(service).toHaveBeenCalledOnce();
         expect(service.mock.calls[0][4]).toBe(context);

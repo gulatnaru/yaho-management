@@ -5,8 +5,8 @@ import { SkillDiagCode as C, SkillDiagDenied } from "./skill-diag";
  * Stable request identity for the live Skill route (SPEC OQ-9, user-approved
  * 2026-11-08: server heuristic hash).
  *
- * Kakao provides no per-request id, so the server derives one from the
- * request's own fields: (bot id, user id, block id, utterance, 5-minute UTC
+ * P-5 does not directly mention whether a per-request id exists. The server
+ * derives a heuristic from request fields: (bot id, user id, block id, utterance, 5-minute UTC
  * window). The canonical string is JSON of a versioned tuple and is hashed
  * once with plain SHA-256 (hex, 64 chars). The raw user id and utterance are
  * never stored, logged, or returned as part of this value: the ledger HMACs

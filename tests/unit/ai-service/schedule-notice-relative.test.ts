@@ -48,7 +48,7 @@ describe("schedule-notice relative-time gate (OQ-1)", () => {
         const tools = createTools(f.db, "PREVIEW");
         const result = await tools.execute({ name: "get_approved_guidance", args: { topic: "RAIN" } }, signal());
         expect(result).toEqual({ kind: "GUIDANCE", content: rain });
-        expect(groundedReply(result)).toBe(rain);
+        expect(groundedReply(result, "RAIN")).toBe(rain);
     });
     it("returns HANDOFF through the guidance read path when the row is unapproved", async () => {
         const f = fakeDb();

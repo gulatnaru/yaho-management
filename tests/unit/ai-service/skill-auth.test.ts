@@ -1,6 +1,9 @@
+import { readFileSync } from "node:fs";
+const prep = readFileSync(new URL("../../fixtures/approved-guidance-v1/preparation-v1.txt", import.meta.url), "utf8");
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { skillHandoffCard, skillReply, type Environment } from "@/server/ai-service/contracts";
-import { handleSkill, type Dependencies } from "@/server/ai-service/handler";
+import { decide } from "@/server/ai-service/guard-v2";
+import { handleSkillOutcome, type Dependencies } from "@/server/ai-service/handler";
 import { handleKakaoSkill as adapter, type SkillService } from "@/server/ai-service/skill";
 import { createTools } from "@/server/ai-service/tools";
 import { authenticateSkillContext } from "@/server/ai-service/transport";
@@ -20,7 +23,13 @@ const prodSecret = "synthetic-prod-secret-0123456789abcdef";
 const testSecret = "synthetic-test-secret-0123456789abcdef";
 const syntheticRouteSecret = "synthetic-synthetic-route-secret-0123456789abcdef";
 const requestId = "synthetic-auth-request-001";
-const guidance = "합성 준비물은 모자입니다.";
+const guidance = prep;
+
+function allowPayload() {
+    const body = realRequestPayload();
+    body.userRequest.utterance = "야호 준비물 알려 주세요";
+    return body;
+}
 
 function setup(environment: Environment = "PREVIEW", testSecretValue: string | undefined = testSecret) {
     const f = fakeDb();
@@ -34,23 +43,27 @@ function setup(environment: Environment = "PREVIEW", testSecretValue: string | u
         tools: { execute },
     };
     const headersFor = (value: string | undefined) => new Headers(value === undefined ? {} : { "x-yaho-skill-key": value });
-    const run = (body: unknown = realRequestPayload(), headers: Headers = headersFor(prodSecret), id = requestId) =>
+    const run = (body: unknown = allowPayload(), headers: Headers = headersFor(prodSecret), id = requestId) =>
         handleKakaoSkill(headers, JSON.stringify(body), id, deps);
     const runWithService = async (body: unknown, headers: Headers) => {
-        const service = vi.fn(handleSkill);
+        const service = vi.fn(handleSkillOutcome);
         const reply = await handleKakaoSkill(headers, JSON.stringify(body), requestId, deps, service);
         return { reply, service };
     };
     return { f, deps, headersFor, run, runWithService };
 }
 function withSurface(surface: string | undefined) {
-    const next = realRequestPayload();
+    const next = allowPayload();
     next.userRequest.params = (surface === undefined ? {} : { surface }) as RealRequestPayload["userRequest"]["params"];
     return next;
 }
 afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
 
 describe("Skill auth matrix (prod/test secrets, surface is never an auth signal)", () => {
+    it("allows the request fixture utterances", () => {
+        expect(decide(realRequestPayload().userRequest.utterance).verdict).toBe("ALLOW");
+        expect(decide(allowPayload().userRequest.utterance).verdict).toBe("ALLOW");
+    });
     it("A-1 allows the prod secret in PREVIEW", async () => {
         const { run, f } = setup();
         expect(await run()).toEqual(skillReply(guidance));
@@ -59,7 +72,7 @@ describe("Skill auth matrix (prod/test secrets, surface is never an auth signal)
 
     it("A-2 allows the test secret in PREVIEW", async () => {
         const { run } = setup();
-        expect(await run(realRequestPayload(), new Headers({ "x-yaho-skill-key": testSecret }))).toEqual(skillReply(guidance));
+        expect(await run(allowPayload(), new Headers({ "x-yaho-skill-key": testSecret }))).toEqual(skillReply(guidance));
     });
 
     it("A-3 rejects the test secret in PRODUCTION", async () => {
@@ -160,7 +173,7 @@ describe("Skill auth matrix (prod/test secrets, surface is never an auth signal)
     it("A-17 rejects a weak prod secret even when the header matches it", async () => {
         const { deps, f } = setup();
         deps.secret = "x".repeat(31);
-        const service = vi.fn(handleSkill);
+        const service = vi.fn(handleSkillOutcome);
         const reply = await handleKakaoSkill(new Headers({ "x-yaho-skill-key": "x".repeat(31) }), JSON.stringify(realRequestPayload()), requestId, deps, service);
         expect(reply).toEqual(skillHandoffCard());
         expect(service).not.toHaveBeenCalled();
@@ -169,7 +182,7 @@ describe("Skill auth matrix (prod/test secrets, surface is never an auth signal)
 
     it("A-18 rejects a weak test secret even when the header matches it", async () => {
         const { deps, f } = setup("PREVIEW", "x".repeat(31));
-        const service = vi.fn(handleSkill);
+        const service = vi.fn(handleSkillOutcome);
         const reply = await handleKakaoSkill(new Headers({ "x-yaho-skill-key": "x".repeat(31) }), JSON.stringify(realRequestPayload()), requestId, deps, service);
         expect(reply).toEqual(skillHandoffCard());
         expect(service).not.toHaveBeenCalled();

@@ -1,3 +1,4 @@
+import { decide } from "@/server/ai-service/guard-v2";
 import {describe,it,expect,vi,afterEach} from "vitest";
 import {parsePreviewLocalEnvironment,previewChildEnvironment,previewPrismaEnvironment,readPreviewLocalEnvironment} from "@/lib/e2e/preview-environment";
 import {Prisma,type PrismaClient} from "@prisma/client";
@@ -56,6 +57,7 @@ describe("Preview-only rollback validation guard",()=>{
  });
 });
 describe("rollback composition (repository doubles, not actual PG proof)",()=>{
+ it("allows the preparation input fixtures",()=>{expect(decide("야호 준비물을 알려 주세요").verdict).toBe("ALLOW");expect(decide("야호 준비물 알려 주세요").verdict).toBe("ALLOW");});
  it.each(["FLOW","PUBLICATION","SECURITY","RETENTION","BUDGET"] as const)("executes synthetic %s and retains no rows",async scenario=>{
   const {f,client}=await fakeClient();const result=await runRollbackValidation(client,scope,c=>runScenario(c,scenario));
   expect(result.rollbackVerified).toBe(true);expect(Object.values(result.checks).every(Boolean)).toBe(true);
@@ -134,7 +136,7 @@ describe("fixed new scope preserves approved migration and old runner",()=>{
   mkdirSync(path.join(root,"20261017000000_unapproved"));writeFileSync(path.join(root,"20261017000000_unapproved","migration.sql"),"-- unapproved");
   expect(()=>evaluateAiServicePreviewMigration(rows,root)).toThrow("AI_SERVICE_MIGRATION_INVENTORY_DENIED");
  });
- it("accepts the approved 27-migration inventory and rejects the five known local-only migrations",()=>{
+ it("accepts the approved 27-migration inventory and rejects the eight known local-only migrations",()=>{
   const {root}=approvedMigrationFixture(),names=listRepositoryMigrations(root);
   expect(names).toHaveLength(27);
   expect(names).toEqual([...APPROVED_PREVIEW_MIGRATION_NAMES]);
@@ -142,7 +144,7 @@ describe("fixed new scope preserves approved migration and old runner",()=>{
   const rows=names.map(name=>({migration_name:name,checksum:migrationChecksum(root,name),finished_at:new Date(),rolled_back_at:null}));
   expect(evaluateAiServicePreviewMigration(rows,root)).toMatchObject({pendingMigrations:[],deployRequired:false});
   const actual=path.resolve("prisma/migrations");
-  expect(listRepositoryMigrations(actual)).toEqual([...APPROVED_PREVIEW_MIGRATION_NAMES, "20261115180000_ai_service_request_auth_kind", "20261118000000_add_ai_service_skill_diag", "20261118152914_ai_service_audit_diag_purge", "20261119131754_ai_service_guidance_policy_audit", "20261120044548_ai_service_knowledge_entry_policy_content_check", "20261120075006_ai_service_knowledge_entry_policy_v2_content"]);
+  expect(listRepositoryMigrations(actual)).toEqual([...APPROVED_PREVIEW_MIGRATION_NAMES, "20261115180000_ai_service_request_auth_kind", "20261118000000_add_ai_service_skill_diag", "20261118152914_ai_service_audit_diag_purge", "20261119131754_ai_service_guidance_policy_audit", "20261120044548_ai_service_knowledge_entry_policy_content_check", "20261120075006_ai_service_knowledge_entry_policy_v2_content", "20261130100000_ai_service_nonce", "20261130110000_ai_service_nonce_purge_audit"]);
   expect(()=>evaluateAiServicePreviewMigration(rows,actual)).toThrow("AI_SERVICE_MIGRATION_INVENTORY_DENIED");
  });
  it("rejects the Phase 6 Production CRLF checksum in applied rows and in repository files",()=>{

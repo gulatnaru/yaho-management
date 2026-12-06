@@ -1,6 +1,8 @@
+import { checkGuard } from "./guard-v2-fixture";
 import { randomBytes } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { HANDOFF, type ToolCall } from "@/server/ai-service/contracts";
+import { GENERAL_HANDOFF } from "@/server/ai-service/guard-v2";
 import { handleSkill, type Dependencies } from "@/server/ai-service/handler";
 import { authorizeSelection, executeSelection, selectionCatalog } from "@/server/ai-service/selection-policy";
 import type { ToolResult } from "@/server/ai-service/tools";
@@ -30,7 +32,7 @@ describe("authorization across the complete approved selection scope", () => {
 
     it.each(["합성 탐험숲 신청 가능한가요", "토요일 신청 가능한가요"])("blocks execution when a fourth approved class makes the request ambiguous: %s", async question => {
         const catalog = selectionCatalog(approvedScope());
-        const execute = vi.fn(async (): Promise<ToolResult> => ({ kind: "AVAILABILITY", status: "AVAILABLE" }));
+        const execute = vi.fn(async (): Promise<ToolResult> => ({ kind: "AVAILABILITY", status: "UNKNOWN" }));
         expect(authorizeSelection(question, availability, catalog)).toEqual({ allowed: false });
         expect(await executeSelection(question, availability, catalog, { execute }, signal())).toMatchObject({ text: HANDOFF, policyRejected: true });
         expect(execute).not.toHaveBeenCalled();
@@ -38,9 +40,9 @@ describe("authorization across the complete approved selection scope", () => {
 
     it("authorizes an explicit unique class beyond the first three", async () => {
         const call: ToolCall = { name: "get_class_availability", args: { classHandle: "class-fourth" } };
-        const execute = vi.fn(async (): Promise<ToolResult> => ({ kind: "AVAILABILITY", status: "AVAILABLE" }));
+        const execute = vi.fn(async (): Promise<ToolResult> => ({ kind: "AVAILABILITY", status: "UNKNOWN" }));
         expect(await executeSelection("class-fourth 신청 가능한가요", call, selectionCatalog(approvedScope()), { execute }, signal()))
-            .toMatchObject({ category: "AVAILABILITY", policyRejected: false });
+            .toMatchObject({ text: HANDOFF, category: "HUMAN_HANDOFF", policyRejected: false });
         expect(execute).toHaveBeenCalledTimes(1);
         expect(execute).toHaveBeenCalledWith(call, expect.any(AbortSignal));
     });
@@ -79,19 +81,24 @@ describe("authorization across the complete approved selection scope", () => {
         expect(execute).not.toHaveBeenCalled();
     });
 
-    it("keeps the fourth class visible to authorization through the handler preload", async () => {
+    it("hands off an unissued request before dispatch, ledger and budget through the handler", async () => {
         const f = fakeDb(); seedConfig(f);
         const catalog = approvedScope();
         const execute = vi.fn(async (call: ToolCall): Promise<ToolResult> => call.name === "list_public_programs" ? catalog[0]
-            : call.name === "list_public_classes" ? catalog[1] : { kind: "AVAILABILITY", status: "AVAILABLE" });
+            : call.name === "list_public_classes" ? catalog[1] : { kind: "AVAILABILITY", status: "UNKNOWN" });
         const secret = "synthetic-complete-scope-secret-0123456789";
         const deps: Dependencies = { db: f.db, environment: "PREVIEW", secret, botId: "synthetic-bot", clock: () => now,
             keys: { encryption: { v1: randomBytes(32) }, hmac: { v1: randomBytes(32) }, activeEncryption: "v1", activeHmac: "v1" },
             tools: { execute } };
         const raw = JSON.stringify({ bot: { id: "synthetic-bot" }, userRequest: { utterance: "합성 탐험숲 신청 가능한가요", user: { id: "synthetic-subject" } }, action: { id: "synthetic-action", name: "synthetic" } });
         const response = await handleSkill(new Headers({ "x-yaho-skill-key": secret }), raw, "synthetic-complete-scope-001", deps);
-        expect(response.template.outputs[0].simpleText.text).toBe(HANDOFF);
-        expect(execute.mock.calls.map(([call]) => call.name)).toEqual(["list_public_programs", "list_public_classes"]);
-        expect(f.state.aiServiceRequest[0]).toMatchObject({ status: "SETTLED", usedKrw: 0 });
+        expect(response.template.outputs[0].simpleText.text).toBe(GENERAL_HANDOFF);
+        expect(execute).not.toHaveBeenCalled();
+        expect(f.state.aiServiceRequest).toHaveLength(0);
+        expect(f.state.aiServiceBudgetMonth).toHaveLength(0);
     });
+});
+
+describe("frozen guard fixtures", () => {
+    it.each(["S37"])("fixture %s", id => checkGuard(id));
 });

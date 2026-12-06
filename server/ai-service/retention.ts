@@ -1,4 +1,5 @@
-import { timingSafeEqual } from "node:crypto";
+import { randomUUID, timingSafeEqual } from "node:crypto";
+import { NONCE_TTL_MS, NONCE_RECOVERY_MS } from "./nonce";
 import { transaction, type Database, type Tx } from "./repository";
 import { recoverInTransaction } from "./ledger";
 import { type Environment, ServiceDenied, assertAdmin, type Actor, RETENTION_MS } from "./contracts";
@@ -33,6 +34,22 @@ export async function purgeExpired(db: Database, environment: Environment, now: 
         }).catch(() => undefined);
         throw new ServiceDenied();
     }
+}
+// Explicit retention duration includes a positive cleanup-delay margin. There is
+// no default duration and this is not connected to the scheduled worker.
+export async function purgeExpiredNonces(db: Database, environment: Environment, now: Date, retentionMs: number) {
+    if (!Number.isSafeInteger(retentionMs) || retentionMs <= NONCE_TTL_MS + NONCE_RECOVERY_MS || !Number.isFinite(now.getTime())) throw new ServiceDenied();
+    const cutoff = new Date(now.getTime() - retentionMs);
+    if (!Number.isFinite(cutoff.getTime())) throw new ServiceDenied();
+    return transaction(db, environment, async tx => {
+        const batch = await tx.aiServiceNonce.findMany({ where: { environment, issuedAt: { lte: cutoff } }, select: { id: true }, orderBy: { issuedAt: "asc" }, take: 100 });
+        const deleted = await tx.aiServiceNonce.deleteMany({ where: { environment, id: { in: batch.map(row => row.id) }, issuedAt: { lte: cutoff } } });
+        if (deleted.count) await tx.aiServiceDeletionAudit.create({ data: {
+            environment, kind: "NONCE_PURGE", requestId: `nonce-purge:${randomUUID()}`,
+            actorId: "system:nonce-retention", reasonCode: "ADMIN_REVIEW", scope: "BULK",
+        } });
+        return { deleted: deleted.count };
+    });
 }
 export async function retryRetention(db: Database, environment: Environment, actor: Actor, now: Date) {
     assertAdmin(actor);

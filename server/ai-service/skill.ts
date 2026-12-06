@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { HANDOFF, ServiceDenied, healthKeywordPattern, skillHandoffCard, skillReply, skillSchema } from "./contracts";
-import { handleSkill, type Dependencies } from "./handler";
+import { GENERAL_HANDOFF, HEADCOUNT_HANDOFF } from "./guard-v2";
+import { handleSkillOutcome, type Dependencies } from "./handler";
 import { verifiedSkillKind, type VerifiedSkillAuth } from "./transport";
 
 const DEADLINE_MS = 4000;
@@ -27,15 +28,23 @@ const requestSchema = skillSchema.extend({
     // field). Absent is allowed; a present value must be exactly "2.0".
     version: z.literal("2.0").optional(),
     userRequest: skillSchema.shape.userRequest.extend({
-        utterance: skillSchema.shape.userRequest.shape.utterance.refine(
-            value => !piiFormats.some(pattern => pattern.test(value.normalize("NFKC").replace(/\p{Cf}/gu, ""))),
-            "Sensitive input is not allowed",
-        ),
+        utterance: skillSchema.shape.userRequest.shape.utterance,
     }),
     action: skillSchema.shape.action.extend({
         clientExtra: z.record(z.unknown()).nullish(),
     }),
 });
+
+// Structured PII failure signal (DB-MINOR-1 narrow alternative). The adapter
+// maps only this typed error to the new handoff card. Identification is by
+// `instanceof` and the structured `code` field — never by comparing an error
+// message string (no PII message string exists anywhere in this file).
+class SensitiveInputDenied extends Error {
+    readonly code = "SENSITIVE_INPUT_DENIED" as const;
+}
+function hasSensitiveFormat(value: string): boolean {
+    return piiFormats.some(pattern => pattern.test(value.normalize("NFKC").replace(/\p{Cf}/gu, "")));
+}
 const replySchema = z.object({
     version: z.literal("2.0"),
     template: z.object({
@@ -44,6 +53,25 @@ const replySchema = z.object({
         }).strict()]),
     }).strict(),
 }).strict();
+
+const outcomeSchema = z.object({ kind: z.enum(["GENERAL_HANDOFF", "HEADCOUNT", "TEXT"]), reply: replySchema }).strict();
+type ParsedOutcome = z.infer<typeof outcomeSchema>;
+function isConsistentOutcome(outcome: ParsedOutcome): boolean {
+    const text = outcome.reply.template.outputs[0].simpleText.text;
+    switch (outcome.kind) {
+        case "GENERAL_HANDOFF": return text === GENERAL_HANDOFF;
+        case "HEADCOUNT": return text === HEADCOUNT_HANDOFF;
+        case "TEXT": return ![GENERAL_HANDOFF, HEADCOUNT_HANDOFF, HANDOFF, "HUMAN_HANDOFF"].some(value => text.includes(value));
+    }
+}
+
+function mapOutcome(outcome: ParsedOutcome) {
+    switch (outcome.kind) {
+        case "GENERAL_HANDOFF": return skillHandoffCard(GENERAL_HANDOFF);
+        case "HEADCOUNT": return skillReply(HEADCOUNT_HANDOFF);
+        case "TEXT": return skillReply(outcome.reply.template.outputs[0].simpleText.text);
+    }
+}
 
 /** Trusted internal service seam; never pass model output directly to this adapter. */
 export type SkillService = (headers: Headers, raw: string, stableRequestId: string, deps: Dependencies, authContext?: VerifiedSkillAuth) => Promise<unknown>;
@@ -66,7 +94,7 @@ function handoffCard() {
  * The caller must supply a stable request identity: Kakao's real identity/retry
  * contract is still an activation gate. Never derive it from user/utterance.
  */
-export async function handleKakaoSkill(headers: Headers, raw: string, stableRequestId: string, deps: Dependencies, service: SkillService = handleSkill, authContext?: VerifiedSkillAuth) {
+export async function handleKakaoSkill(headers: Headers, raw: string, stableRequestId: string, deps: Dependencies, service: SkillService = handleSkillOutcome, authContext?: VerifiedSkillAuth) {
     const started = Date.now();
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
@@ -74,7 +102,11 @@ export async function handleKakaoSkill(headers: Headers, raw: string, stableRequ
         verifiedSkillKind(authContext, deps.environment);
         if (Buffer.byteLength(raw, "utf8") > 16384)
             throw new ServiceDenied();
-        const input = requestSchema.parse(JSON.parse(raw));
+        const parsed: unknown = JSON.parse(raw);
+        const rawUtterance = (parsed as { userRequest?: { utterance?: unknown } } | null)?.userRequest?.utterance;
+        if (typeof rawUtterance === "string" && hasSensitiveFormat(rawUtterance))
+            throw new SensitiveInputDenied();
+        const input = requestSchema.parse(parsed);
         requestIdSchema.parse(stableRequestId);
         if (input.bot.id !== deps.botId || input.userRequest.callbackUrl !== undefined)
             throw new ServiceDenied();
@@ -88,7 +120,7 @@ export async function handleKakaoSkill(headers: Headers, raw: string, stableRequ
         });
         const remaining = DEADLINE_MS - (Date.now() - started);
         if (remaining <= 0)
-            return handoffCard();
+            return skillHandoffCard(GENERAL_HANDOFF);
         const deadline = new Promise<undefined>(resolve => {
             timer = setTimeout(() => resolve(undefined), remaining);
         });
@@ -96,19 +128,27 @@ export async function handleKakaoSkill(headers: Headers, raw: string, stableRequ
         // every retained key version and owns durable deduplication and charging.
         // The race also bounds a noncooperative delegate or settlement. Its attached
         // rejection handler consumes late errors without publishing a late reply.
+        const failed = Symbol("delegate or validation failure");
         const result = await Promise.race([
-            Promise.resolve().then(() => service(headers, normalized, stableRequestId, deps, authContext)),
+            Promise.resolve().then(() => service(headers, normalized, stableRequestId, deps, authContext)).catch(() => failed),
             deadline,
         ]);
         if (Date.now() - started >= DEADLINE_MS)
-            return handoffCard();
-        const reply = replySchema.safeParse(result);
-        if (!reply.success)
-            return handoffCard();
-        const text = reply.data.template.outputs[0].simpleText.text;
-        return text === "HUMAN_HANDOFF" || text === HANDOFF ? handoffCard() : skillReply(text);
+            return skillHandoffCard(GENERAL_HANDOFF);
+        let outcome: ParsedOutcome | typeof failed = failed;
+        try {
+            const parsed = outcomeSchema.safeParse(result);
+            if (parsed.success && isConsistentOutcome(parsed.data)) outcome = parsed.data;
+        } catch {
+            outcome = failed;
+        }
+        if (outcome === failed)
+            return skillHandoffCard(GENERAL_HANDOFF);
+        return mapOutcome(outcome);
     }
-    catch {
+    catch (error) {
+        if (error instanceof SensitiveInputDenied)
+            return skillHandoffCard(GENERAL_HANDOFF);
         return handoffCard();
     }
     finally {

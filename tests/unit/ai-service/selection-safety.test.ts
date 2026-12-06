@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest"; import { cases as guardCases, checkGuard } from "./guard-v2-fixture";
 import { HANDOFF, toolCallSchema, type ToolCall } from "@/server/ai-service/contracts";
 import { MODEL_TOOLS, RESPONSE_TOOLS, openAiProvider } from "@/server/ai-service/provider";
 import { authorizeSelection, executeSelection, selectionCatalog } from "@/server/ai-service/selection-policy";
@@ -102,4 +102,13 @@ describe("independent deterministic selection policy", () => {
             expect(await executeSelection("야호 프로그램", programs, catalog, { execute } as never, signal())).toMatchObject({ text: HANDOFF });
         }
     });
+});
+describe("L2 guard fixtures", () => {
+    it.each(guardCases.filter(c => c.group === "l2").map(c => [c.id]))("fixture %s", id => checkGuard(id));
+});
+describe("new guard examples", () => {
+    it.each(guardCases.filter(c => c.group === "new-example").map(c => [c.id]))("fixture %s", id => checkGuard(id));
+});
+describe("T-03 guard fixtures", () => {
+    it.each(guardCases.filter(c => ["insert4", "insert-names", "insert-mid"].includes(c.group)).map(c => [c.id]))("fixture %s", id => checkGuard(id));
 });

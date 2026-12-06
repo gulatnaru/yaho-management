@@ -1,4 +1,4 @@
-import { programDigest, classDigest } from "@/server/ai-service/publication-digest";
+import { programDigest, classDigest } from "@/server/ai-service/publication-digest"; import { decide, GENERAL_HANDOFF } from "@/server/ai-service/guard-v2";
 import { describe, it, expect } from "vitest";
 import { claimAuth } from "./auth-fixture";
 import { randomBytes } from "node:crypto";
@@ -8,6 +8,8 @@ import { createTools, groundedReply, safePublicText } from "@/server/ai-service/
 import { saveConfig, savePublication, saveGuidance, readConsultation, readState } from "@/server/ai-service/admin";
 import { purgeExpired, retryRetention, RETENTION_CADENCE } from "@/server/ai-service/retention";
 import { fakeDb, seedConfig, now } from "./fake-db";
+import { loadGuardSnapshot } from "@/server/ai-service/guard-snapshot";
+import { resultSchema } from "@/server/ai-service/tools";
 const actor = { userId: "synthetic-admin", role: "ADMIN", active: true };
 export function keys(): Keys { return { encryption: { v1: randomBytes(32) }, hmac: { v1: randomBytes(32) }, activeEncryption: "v1", activeHmac: "v1" }; }
 const binding = { id: "00112233-4455-4677-8899-aabbccddeeff", environment: "PREVIEW" as const, createdAt: now, expiresAt: new Date(+now + RETENTION_MS) };
@@ -87,12 +89,40 @@ describe("service encrypted retention/privacy", () => {
     });
 });
 describe("approved tools and ADMINboundary", () => {
+    it("rejects injected reservation quantities at the tool DTO boundary", () => {
+        expect(resultSchema.safeParse({ kind: "AVAILABILITY", status: "UNKNOWN", reservations: 7319 }).success).toBe(false);
+    });
+    it("keeps an injected reservation quantity out of the snapshot and decision", async () => {
+        const f = publishedFixture();
+        f.state.classSchedule[0]._count = { reservations: 7319 };
+        const snapshot = await loadGuardSnapshot(f.db, "PREVIEW", () => now);
+        expect(snapshot).not.toBeNull();
+        expect(JSON.stringify(snapshot)).not.toContain("7319");
+        expect(JSON.stringify(decide("수업 정원은 몇 명인가요", { refDate: now, ...snapshot! }))).not.toContain("7319");
+    });
+    it("keeps an injected reservation quantity out of public tool responses", async () => {
+        const f = publishedFixture();
+        f.state.classSchedule[0]._count = { reservations: 7319 };
+        const tools = createTools(f.db, "PREVIEW", () => now), signal = new AbortController().signal;
+        const classes = await tools.execute({ name: "list_public_classes", args: { programHandle: null } }, signal);
+        const status = await tools.execute({ name: "get_class_availability", args: { classHandle: "public-class" } }, signal);
+        expect(JSON.stringify([classes, status, groundedReply(classes)])).not.toContain("7319");
+    });
+    it.each([[1, 0], [1, 1], [1, 2], [8, 0], [8, 1], [8, 7], [8, 8], [8, 9], [99, 0], [99, 99]])(
+        "withholds availability for capacity %i and reservation count %i", async (capacity, reservations) => {
+            const f = publishedFixture();
+            f.state.classSchedule[0].capacity = capacity;
+            f.state.classSchedule[0]._count = { reservations };
+            const result = await createTools(f.db, "PREVIEW", () => now).execute(
+                { name: "get_class_availability", args: { classHandle: "public-class" } }, new AbortController().signal);
+            expect(result).toEqual({ kind: "AVAILABILITY", status: "UNKNOWN" });
+        });
     it("private capacitycounts/memo never cross DTO", async () => {
         const f = publishedFixture(), tools = createTools(f.db, "PREVIEW", () => now), signal = new AbortController().signal;
         const programs = await tools.execute({ name: "list_public_programs", args: {} }, signal);
         const classes = await tools.execute({ name: "list_public_classes", args: { programHandle: null } }, signal);
         const availability = await tools.execute({ name: "get_class_availability", args: { classHandle: "public-class" } }, signal);
-        expect(availability).toEqual({ kind: "AVAILABILITY", status: "AVAILABLE" });
+        expect(availability).toEqual({ kind: "AVAILABILITY", status: "UNKNOWN" });
         const serialized = JSON.stringify([programs, classes, availability]);
         expect(serialized).not.toMatch(/capacity|_count|reservations|memo|INTERNAL_PRIVATE/);
     });
@@ -108,10 +138,10 @@ describe("approved tools and ADMINboundary", () => {
         const result = await createTools(f.db, "PREVIEW", () => now).execute({ name: "list_public_classes", args: { programHandle: null } }, new AbortController().signal);
         expect(result).toEqual({ kind: "CLASSES", items: [] });
     });
-    it("fullclass exposesstatusonly", async () => {
+    it("full class withholds availability without reverse-inference evidence", async () => {
         const f = publishedFixture();
         f.state.classSchedule[0]._count = { reservations: 8 };
-        expect(await createTools(f.db, "PREVIEW", () => now).execute({ name: "get_class_availability", args: { classHandle: "public-class" } }, new AbortController().signal)).toEqual({ kind: "AVAILABILITY", status: "UNAVAILABLE" });
+        expect(await createTools(f.db, "PREVIEW", () => now).execute({ name: "get_class_availability", args: { classHandle: "public-class" } }, new AbortController().signal)).toEqual({ kind: "AVAILABILITY", status: "UNKNOWN" });
     });
     it("missingunapprovedguidance handoff", async () => {
         const f = publishedFixture();
@@ -184,5 +214,16 @@ describe("publication source binding", () => {
         f.state.classSchedule[0].location = "새로운 미승인 합성 장소";
         const result = await createTools(f.db, "PREVIEW", () => now).execute({ name: "get_class_availability", args: { classHandle: "public-class" } }, new AbortController().signal);
         expect(result).toEqual({ kind: "AVAILABILITY", status: "UNKNOWN" });
+    });
+});
+describe("OQ-7 mixed personal information", () => {
+    it.each([
+        ["PHONE", "010-1234-5678 야호 일정 알려 주세요"],
+        ["HC", "010-1234-5678 지금 몇 명 신청했어요"],
+        ["EMAIL", "synthetic@example.invalid 야호 일정 알려 주세요"],
+        ["BIRTH", "생년월일 1990년 5월 3일 야호 일정 알려 주세요"],
+        ["HEALTH", "알레르기 야호 일정 알려 주세요"],
+    ])("fixture %s", (_id, input) => {
+        expect(decide(input)).toEqual({ verdict: "HANDOFF", type: null, phrase: GENERAL_HANDOFF });
     });
 });
