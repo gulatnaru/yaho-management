@@ -498,7 +498,7 @@ afterAll(async () => {
     await source.$disconnect();
     await target.$disconnect();
     if (S.created.source || S.created.target) {
-      await maint.$executeRaw`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname IN (${sourceDb}, ${targetDb}) AND pid <> pg_backend_pid()`;
+      await maint.$executeRaw`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname IN (${sourceDb}, ${targetDb}) AND pid <> pg_backend_pid() AND backend_type = 'client backend'`;
       if (S.created.source) await maint.$executeRaw(Prisma.sql`DROP DATABASE ${Prisma.raw(`"${sourceDb}"`)} WITH (FORCE)`);
       if (S.created.target) await maint.$executeRaw(Prisma.sql`DROP DATABASE ${Prisma.raw(`"${targetDb}"`)} WITH (FORCE)`);
     }
