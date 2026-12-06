@@ -1444,6 +1444,27 @@ model AiServiceKnowledgeEntry {
   updatedAt DateTime @updatedAt
   @@unique([environment, topic])
 }
+model AiServiceNonce {
+  id               String   @id @default(cuid())
+  environment      String
+  nonceHash        String
+  state            String
+  menuId           String
+  expectedBlock    String
+  expectedMessage  String
+  payloadHash      String
+  issuedAt         DateTime
+  expiresAt        DateTime
+  recoverExpiresAt DateTime?
+  consumedAt       DateTime?
+  version          Int      @default(0)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@unique([environment, nonceHash])
+  @@index([environment, state, expiresAt])
+  @@index([environment, expiresAt])
+}
 model AiServiceRequest {
   id String @id
   authKind String?
