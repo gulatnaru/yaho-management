@@ -703,3 +703,10 @@
   6. 격리 DB 감사 행 누적 (append-only, 상대값 단언이라 안전) — Preview/Production과 무관하다.
   7. 동시 제출의 직렬화는 advisory lock에 의존한다 (패자는 고정 오류로 끝나 안전 방향).
 - Change history: 2026-11-13 DRAFT 작성 (OQ-16 등록 경로 SPEC 부록 A). 2026-11-13 문서 적용 (본 커밋): Decision 2에 D-12 예외(기존 로직 파일 수정 최소 예외 2건) 반영, Decision 6(1안 폐기·2안 채택) 추가, Decision 4에 실제 구현 형태(`전(?!후)`, 거부 13건) 반영, Verification·Scope·Residual risks 추가, Status를 Accepted로 격상 (문서 적용 승인). OQ-16 초안 문서 §2.5/§2.6·부록 B 적용 + PLAN §1.1 정규식 정정은 같은 문서 적용 단계에서 수행했다 (repo 밖 문서라 본 커밋 대상 아님). 2026-11-14 D-13 문서 적용 (본 커밋): Decision 2에 개행 정규화(정규화 후 대조) 반영, Decision 7(D-13) 추가, Verification에 D-13 검증 수치 추가, Source를 D-1~D-13으로 갱신, Status에 D-13 커밋 기록. docstring 순서 문구 정정(MINOR-1)은 별도 커밋 `b35fc50`으로 적용 (주석만, 동작 변경 없음). SPEC 부록 A Decision 2도 같은 단계에서 정정했다 (repo 밖 문서라 본 커밋 대상 아님).
+
+## ADR-074: AI 상담 정원 공개 범위 정정
+
+- Status: Accepted — 정책 결정; 운영 전환이나 DB 적용 승인은 아니다.
+- Decision: ADR-061 및 ADR-062의 AI 상담 정원 비공개 부분만 대체한다. 승인된 일반 정책의 기본 정원과 별도 승인·검증된 클래스 정원은 출처를 구분해 공개할 수 있다. 실제 신청·예약 인원과 잔여 수치 및 파생값은 비공개로 유지한다.
+- Gate: 클래스 정원은 환경·대상·값·version·철회·승인 주체가 결합된 검증 가능한 승인 근거가 없으면 HANDOFF한다. 기존 classDigest와 capacityHash는 그 승인 근거가 아니다. 신청 가능 상태도 권위와 반복 질의를 포함한 역산 안전이 증명되지 않으면 공개하지 않는다. 가격 미승인 HANDOFF와 기존 운영 전환 게이트를 유지한다.
+- Scope: AI 상담에 한정하며 기존 예약 신청 및 관리자 화면의 정책은 변경하지 않는다. 본 정책 기록은 구현 완료를 뜻하지 않는다.
