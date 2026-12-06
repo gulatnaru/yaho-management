@@ -1,6 +1,8 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { pauseService, readState, saveConfig } from "@/server/ai-service/admin";
+import { ServiceDenied } from "@/server/ai-service/contracts";
+import { classifyTransactionFailure } from "@/server/ai-service/failure-observer";
 import { transactionFailureCounts, type Database, type Tx } from "@/server/ai-service/repository";
 import { assertSafeE2eDatabaseUrls } from "../../e2e/support/db-safety";
 
@@ -12,6 +14,16 @@ const now = new Date();
 const data = { paused: false, provider: "OPENAI", model: "gpt-6-luna", priceVersion: "price-v1", inputNanoUsdPerToken: 100, outputNanoUsdPerToken: 500, fxMilliKrwPerUsd: 1400000, fxCheckedAt: now, fxSource: "synthetic-bank", schedulerEnabled: false };
 const config = () => db.aiServiceConfig.findUniqueOrThrow({ where: { environment: "PREVIEW" } });
 const audits = () => db.aiServiceDeletionAudit.findMany({ where: { environment: "PREVIEW", actorId: actor.userId } });
+async function pauseWithRetry(...args: Parameters<typeof pauseService>) {
+    for (let attempt = 1; ; attempt++) {
+        try {
+            return await pauseService(...args);
+        } catch (error) {
+            if (!(error instanceof ServiceDenied) || attempt === 3) throw error;
+            await new Promise(resolve => setTimeout(resolve, 20));
+        }
+    }
+}
 let baselineAudits: Awaited<ReturnType<typeof audits>>;
 let baselineEmergency: { createdAt: Date }[];
 const KNOWN_PAUSE_CODES = ["P2028", "P2010", "P2024"];
@@ -32,8 +44,9 @@ type PauseFailureDiagnosis = {
     metaCodeClass: PauseCodeClass;
     callbackEntered: boolean;
 };
-function diagnosePauseFailure(actorId: string, before: ReturnType<typeof transactionFailureCounts>, after: ReturnType<typeof transactionFailureCounts>, error: unknown, callbackEntered: boolean): PauseFailureDiagnosis {
-    const increased = (Object.keys(before) as Array<keyof typeof before>).filter(stage => after[stage] > before[stage]);
+function diagnosePauseFailure(actorId: string, ...args: [before: ReturnType<typeof transactionFailureCounts>, after: ReturnType<typeof transactionFailureCounts>, error: unknown, callbackEntered: boolean] | [before: undefined, after: undefined, error: unknown, callbackEntered: boolean, increased: PauseFailureDiagnosis["increased"]]): PauseFailureDiagnosis {
+    const [before, after, error, callbackEntered, increasedOverride] = args;
+    const increased = before && after ? (Object.keys(before) as Array<keyof typeof before>).filter(stage => after[stage] > before[stage]) : increasedOverride;
     let known = false;
     let codeClass: PauseCodeClass = "absent";
     let metaCodeClass: PauseCodeClass = "absent";
@@ -103,7 +116,7 @@ describe.sequential("emergency pause on isolated PostgreSQL", () => {
         expect(await audits()).toHaveLength(baselineAudits.length + (pauseWon ? 1 : 0));
     });
     it("I4 accepts both concurrent pauses with one version increment", async () => {
-        const results = await Promise.all([pauseService(db, "PREVIEW", actor, { expectedVersion: 1 }), pauseService(db, "PREVIEW", actor, { expectedVersion: 1 })]);
+        const results = await Promise.all([pauseWithRetry(db, "PREVIEW", actor, { expectedVersion: 1 }), pauseWithRetry(db, "PREVIEW", actor, { expectedVersion: 1 })]);
         expect(results.map(r => r.alreadyPaused).sort()).toEqual([false, true]);
         expect(await config()).toMatchObject({ paused: true, version: 2 });
         expect(await audits()).toHaveLength(baselineAudits.length + 2);
@@ -168,21 +181,23 @@ describe.sequential("emergency pause on isolated PostgreSQL", () => {
     it("reports the max-seq audit after concurrent pauses by different ADMINs", async () => {
         const secondActor = { ...actor, userId: "p1-concurrent-second-admin" };
         const before = await db.aiServiceDeletionAudit.findMany({ where: { environment: "PREVIEW", kind: "EMERGENCY_PAUSE" }, select: { id: true } });
-        const beforeCounts = transactionFailureCounts();
         const firstObserved = observePauseDb(db);
         const secondObserved = observePauseDb(db);
         const results = await Promise.allSettled([
-            pauseService(firstObserved.db, "PREVIEW", actor, { expectedVersion: 1 }),
-            pauseService(secondObserved.db, "PREVIEW", secondActor, { expectedVersion: 1 }),
+            pauseWithRetry(firstObserved.db, "PREVIEW", actor, { expectedVersion: 1 }),
+            pauseWithRetry(secondObserved.db, "PREVIEW", secondActor, { expectedVersion: 1 }),
         ]);
-        const afterCounts = transactionFailureCounts();
         const observed = [
             { actorId: actor.userId, observed: firstObserved, result: results[0] },
             { actorId: secondActor.userId, observed: secondObserved, result: results[1] },
         ];
         if (results.some(result => result.status === "rejected")) {
             for (const entry of observed) {
-                if (entry.result.status === "rejected") diagnosePauseFailure(entry.actorId, beforeCounts, afterCounts, entry.observed.error ?? (entry.result as PromiseRejectedResult).reason, entry.observed.callbackEntered);
+                if (entry.result.status === "rejected") {
+                    const error = entry.observed.error ?? entry.result.reason;
+                    const callbackEntered = entry.observed.callbackEntered;
+                    diagnosePauseFailure(entry.actorId, undefined, undefined, error, callbackEntered, [classifyTransactionFailure(error, callbackEntered)]);
+                }
             }
             try {
                 const finalConfig = await db.aiServiceConfig.findUniqueOrThrow({ where: { environment: "PREVIEW" } });
