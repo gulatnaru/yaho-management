@@ -31,6 +31,9 @@ export function assertTestBotSkillEnabled(env: Readonly<Record<string, string | 
     const starts = Date.parse(env.AI_SERVICE_TEST_BOT_STARTS_AT ?? "");
     if (!Number.isFinite(starts) || starts > now.getTime()) throw new SkillDiagDenied(C.S9_WINDOW_NOT_STARTED);
 }
+export function assertKakaoSkillEnabled(env: Readonly<Record<string, string | undefined>> = process.env): void {
+    if (env.AI_SERVICE_KAKAO_SKILL_ENABLED !== "true") throw new ServiceDenied();
+}
 export function disabledResponse() {
     return Response.json(skillReply(), { status: 503, headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
 }

@@ -1,6 +1,7 @@
 import { readServiceKeys } from "./keys";
 import { SkillDiagCode as C, SkillDiagDenied } from "./skill-diag";
 import { createSyntheticTools, type SyntheticScope } from "./synthetic-scope";
+import { createTools } from "./tools";
 import type { Database } from "./repository";
 import type { Environment } from "./contracts";
 import type { Dependencies } from "./handler";
@@ -44,4 +45,13 @@ export function createLiveDependencies(input: LiveDependenciesInput): Dependenci
     if (testSecret && testSecret === secret) throw new SkillDiagDenied(C.S8B_REG_TEST_EQUALS_PROD);
     const tools = createSyntheticTools(input.scope);
     return { db: input.db, environment: input.environment, keys, secret, testSecret, botId: input.botId, tools, syntheticScope: input.scope };
+}
+
+export function createKakaoLiveDependencies(input: { env: NodeJS.ProcessEnv; db: Database; environment: Environment; botId: string }): Dependencies {
+    const keys = readServiceKeys(input.env);
+    const secret = input.env.AI_SERVICE_SKILL_SECRET;
+    if (!secret) throw new SkillDiagDenied(C.S8B_REG_PROD_MISSING);
+    if (secret.length < 32 || secret.length > 256) throw new SkillDiagDenied(C.S8B_REG_PROD_LENGTH);
+    const tools = createTools(input.db, input.environment);
+    return { db: input.db, environment: input.environment, keys, secret, botId: input.botId, tools };
 }
