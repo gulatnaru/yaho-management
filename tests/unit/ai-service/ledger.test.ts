@@ -1,4 +1,10 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
+import { createHash, randomBytes } from "node:crypto";
+import * as registry from "@/server/ai-service/nonce-registry";
+import * as nonceModule from "@/server/ai-service/nonce";
+import { createTestBotDependencies } from "@/server/ai-service/test-bot-factory";
+import { validateTestBotScope } from "@/server/ai-service/test-bot-scope";
+import { authenticateSkillContext } from "@/server/ai-service/transport";
 import { claim, markDispatched, settle, reconcileMonth } from "@/server/ai-service/ledger";
 import { purgeExpired } from "@/server/ai-service/retention";
 import { fakeDb, seedConfig, now } from "./fake-db";
@@ -6,6 +12,87 @@ import { claimAuth } from "./auth-fixture";
 const hash = (c: string) => "v1:" + c.repeat(64);
 function input(id = "a", date = now) { return { authContext: claimAuth(), environment: "PREVIEW" as const, hmacPins: [{ version: "v1", fingerprint: "1".repeat(64) }], now: date, requestHashes: [hash(id)], payloadHashes: [hash("b")], subjectHashes: [hash("c")] }; }
 const actor = { userId: "synthetic-admin", role: "ADMIN", active: true };
+function testBotFixture() {
+    const key = () => randomBytes(32).toString("base64");
+    const current = new Date();
+    const env = { VERCEL_ENV: "preview", AI_SERVICE_TEST_BOT_ENABLED: "true", AI_SERVICE_TEST_BOT_RUN_ID: "test-run-001", AI_SERVICE_TEST_BOT_STARTS_AT: new Date(+current - 60000).toISOString(), AI_SERVICE_TEST_BOT_EXPIRES_AT: new Date(+current + 60000).toISOString(), AI_SERVICE_TEST_BOT_ID: "bot", AI_SERVICE_TEST_BOT_BLOCK_ID: "block", AI_SERVICE_TEST_BOT_ACCOUNT_HASHES: createHash("sha256").update("account").digest("hex"), AI_SERVICE_SKILL_SECRET: key(), AI_SERVICE_SKILL_TEST_BOT_SECRET: key(), AI_SERVICE_ENCRYPTION_KEYS: JSON.stringify({ v1: key() }), AI_SERVICE_HMAC_KEYS: JSON.stringify({ v1: key() }), AI_SERVICE_ENCRYPTION_ACTIVE: "v1", AI_SERVICE_HMAC_ACTIVE: "v1" };
+    for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
+    vi.spyOn(registry, "approvedProgramList").mockReturnValue({ expectedBlock: "block", expectedMessage: "message" });
+    vi.spyOn(nonceModule, "consumeIssuedNonce").mockResolvedValue(undefined);
+    const body = { bot: { id: "bot" }, userRequest: { user: { id: "account" }, block: { id: "block" }, utterance: "message" }, action: { id: "action", name: "action", clientExtra: { nonce: "a".repeat(64) } } };
+    const pair = validateTestBotScope(JSON.stringify(body), env);
+    const auth = authenticateSkillContext(new Headers({ "x-yaho-skill-key": env.AI_SERVICE_SKILL_TEST_BOT_SECRET }), { prod: env.AI_SERVICE_SKILL_SECRET, test: env.AI_SERVICE_SKILL_TEST_BOT_SECRET }, "PREVIEW");
+    const f = fakeDb(); seedConfig(f); f.setServerNow(current);
+    Object.assign(f.state.aiServiceConfig[0], { paused: true, hmacVersions: ["v1"], fxCheckedAt: current });
+    f.seed("aiServiceKeyPin", { environment: "PREVIEW", version: "v1", fingerprint: "1".repeat(64) });
+    const deps = createTestBotDependencies({ env: { ...env, NODE_ENV: "test" }, db: Object.assign(f.db, { aiServiceSkillDiag: {} as never }), environment: "PREVIEW", botId: "bot", auth, correlationId: "correlation-1", ...pair });
+    return { f, current, claimInput: { ...input("a", current), authContext: auth, nonce: pair.nonce, testBotScope: pair.scope, testBotAuthorization: deps.testBotAuthorization } };
+}
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
+describe("authorized test bot claims", () => {
+    it("claims with matching pins without changing config or inserting pins", async () => {
+        const { f, claimInput } = testBotFixture();
+        const before = structuredClone(f.state.aiServiceConfig);
+        expect((await claim(f.db, claimInput)).kind).toBe("CLAIMED");
+        expect(f.state.aiServiceConfig).toEqual(before);
+        expect(f.operations).not.toContain("aiServiceConfig.update");
+        expect(f.operations).not.toContain("aiServiceKeyPin.create");
+    });
+    it.each(["config mismatch", "stored missing", "stored extra", "fingerprint", "empty", "duplicate", "missing config"])("rejects %s", async variant => {
+        const { f, claimInput } = testBotFixture();
+        if (variant === "config mismatch") f.state.aiServiceConfig[0].hmacVersions = ["v2"];
+        if (variant === "stored missing") f.state.aiServiceKeyPin.length = 0;
+        if (variant === "stored extra") f.seed("aiServiceKeyPin", { environment: "PREVIEW", version: "v2", fingerprint: "2".repeat(64) });
+        if (variant === "fingerprint") f.state.aiServiceKeyPin[0].fingerprint = "2".repeat(64);
+        if (variant === "empty") claimInput.hmacPins = [];
+        if (variant === "duplicate") claimInput.hmacPins.push({ ...claimInput.hmacPins[0] });
+        if (variant === "missing config") f.state.aiServiceConfig.length = 0;
+        await expect(claim(f.db, claimInput)).rejects.toThrow();
+        expect(f.state.aiServiceRequest).toHaveLength(0);
+        expect(f.operations).not.toContain("aiServiceKeyPin.create");
+    });
+    it("rejects forged authorization and database clocks outside the window", async () => {
+        const { f, claimInput, current } = testBotFixture();
+        await expect(claim(f.db, { ...claimInput, testBotAuthorization: {} as typeof claimInput.testBotAuthorization })).rejects.toThrow();
+        f.setServerNow(new Date(+current + 120000));
+        await expect(claim(f.db, claimInput)).rejects.toThrow();
+        expect(f.state.aiServiceRequest).toHaveLength(0);
+    });
+    it("rolls back when the config lock fails", async () => {
+        const { f, claimInput } = testBotFixture();
+        const original = f.db.$transaction.bind(f.db);
+        const db = { $transaction: (async (fn: (tx: unknown) => Promise<unknown>, ...args: unknown[]) => original(async tx => {
+            const proxy = new Proxy(tx, { get(target, prop, receiver) {
+                if (prop === "$queryRaw") return async (strings: TemplateStringsArray) => {
+                    if (strings.join("").includes("AiServiceConfig")) throw new Error("lock contention");
+                    return [{ now: new Date() }];
+                };
+                return Reflect.get(target, prop, receiver);
+            } });
+            return fn(proxy);
+        }, ...args as [])) as typeof f.db.$transaction };
+        await expect(claim(db, claimInput)).rejects.toThrow();
+        expect(f.state.aiServiceRequest).toHaveLength(0);
+    });
+    it("rolls back when the window expires immediately before creation", async () => {
+        const { f, claimInput, current } = testBotFixture();
+        const original = f.db.$transaction.bind(f.db);
+        let clocks = 0;
+        const db = { $transaction: (async (fn: (tx: unknown) => Promise<unknown>, ...args: unknown[]) => original(async tx => {
+            const proxy = new Proxy(tx, { get(target, prop, receiver) {
+                if (prop === "$queryRaw") return async (strings: TemplateStringsArray) => strings.join("").includes("AiServiceConfig")
+                    ? [{ environment: "PREVIEW" }] : [{ now: new Date(+current + (++clocks >= 3 ? 120000 : 0)) }];
+                return Reflect.get(target, prop, receiver);
+            } });
+            return fn(proxy);
+        }, ...args as [])) as typeof f.db.$transaction };
+        await expect(claim(db, claimInput)).rejects.toThrow();
+        expect(clocks).toBe(3);
+        expect(f.state.aiServiceRequest).toHaveLength(0);
+        expect(f.state.aiServiceBudgetMonth).toHaveLength(0);
+        expect(f.state.aiServiceQuotaBucket).toHaveLength(0);
+    });
+});
 async function setup() {
     const f = fakeDb();
     seedConfig(f);
@@ -105,17 +192,19 @@ describe("Prisma repository contracts (serialized doubles, NOT PostgreSQL proof)
     it("staleundispatched recovers before newclaim", async () => {
         const { f } = await setup();
         const later = new Date(+now + 4000);
+        f.setServerNow(later);
         await claim(f.db, input("d", later));
         expect(f.state.aiServiceRequest[0].status).toBe("FAILED");
         expect(f.state.aiServiceBudgetMonth[0].reservedKrw).toBe(2);
     });
-    it("latecompletion fenced afterstale recovery", async () => {
+    it("rolls back stale recovery when admission is rejected", async () => {
         const { f, c } = await setup();
         await markDispatched(f.db, "PREVIEW", c.row.id, 1, now);
+        f.setServerNow(new Date(+now + 4000));
         await expect(claim(f.db, input("d", new Date(+now + 4000)))).rejects.toThrow();
-        // Recovery is committed before admission rejection; late completion cannot undo the hold.
-        expect(f.state.aiServiceRequest[0].status).toBe("UNKNOWN");
-        expect(await settle(f.db, "PREVIEW", c.row.id, 1, { kind: "KNOWN", inputTokens: 1, outputTokens: 1, category: "GUIDANCE", modelCalled: true }, now)).toBe(false);
+        // Admission rejection rolls back recovery with the transaction.
+        expect(f.state.aiServiceRequest[0].status).toBe("PROCESSING");
+        expect(f.state.aiServiceBudgetMonth[0].unknownCount).toBe(0);
     });
     it("invoicepositivecorrection and version preventreopening spentbudget", async () => {
         const { f, c } = await setup();

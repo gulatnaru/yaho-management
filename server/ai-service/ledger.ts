@@ -6,8 +6,16 @@ import { Prisma } from "@prisma/client";
 import { hardCap, RETENTION_MS, ServiceDenied, type Environment, assertAdmin, type Actor } from "./contracts";
 import { conservativeKrw, monthKst, reserveKrw, type Price } from "./cost";
 import { transaction, type Database, type Tx } from "./repository";
+import { consumeIssuedNonce, type NonceSubmission } from "./nonce";
+import { judgmentClock } from "./judgment-clock";
+import { verifyTestBotAuthorization, type TestBotAuthorization } from "./test-bot-authorization";
+import type { TestBotScope } from "./test-bot-scope";
+import { assertTestBotSkillEnabled } from "./runtime";
 export type ClaimInput = {
     authContext: VerifiedSkillAuth;
+    nonce?: NonceSubmission;
+    testBotAuthorization?: TestBotAuthorization;
+    testBotScope?: TestBotScope;
     environment: Environment;
     hmacPins: HmacPin[];
     requestHashes: string[];
@@ -54,6 +62,7 @@ export async function recoverInTransaction(tx: Tx, environment: Environment, now
     }
 }
 export async function claim(db: Database, input: ClaimInput) {
+
     const authKind = verifiedSkillKind(input.authContext, input.environment);
     validatePins(input);
     hashes(input.requestHashes);
@@ -61,23 +70,46 @@ export async function claim(db: Database, input: ClaimInput) {
     hashes(input.subjectHashes);
     if (!Number.isFinite(input.now.getTime()))
         throw new ServiceDenied();
-    await transaction(db, input.environment, async (tx) => { await checkPins(tx, input.environment, input.hmacPins, false); await recoverInTransaction(tx, input.environment, input.now); });
+    const testBot = input.testBotAuthorization !== undefined || input.testBotScope !== undefined;
+    if (testBot && (!input.testBotScope || !input.nonce || !verifyTestBotAuthorization(input.testBotAuthorization, {
+        env: process.env, environment: input.environment, auth: input.authContext, scope: input.testBotScope, nonce: input.nonce,
+    }))) throw new ServiceDenied();
     return transaction(db, input.environment, async (tx) => {
         const { environment, now } = input;
-        await checkPins(tx, environment, input.hmacPins, true);
+        if (testBot) {
+            const dbNow = await judgmentClock(tx);
+            if (!(dbNow instanceof Date) || !Number.isFinite(+dbNow)) throw new ServiceDenied();
+            assertTestBotSkillEnabled(process.env, dbNow);
+        }
+        await checkPins(tx, environment, input.hmacPins, !testBot);
+        if (testBot) {
+            const stored = await tx.aiServiceKeyPin.findMany({ where: { environment }, select: { version: true } });
+            if (stored.map(p => p.version).sort().join(",") !== input.hmacPins.map(p => p.version).sort().join(",")) throw new ServiceDenied();
+        }
         const old = await tx.aiServiceRequest.findFirst({ where: { environment, requestHashes: { hasSome: input.requestHashes } } });
         if (old) {
+            if (input.nonce) throw new ServiceDenied();
             if (old.authKind !== authKind || !input.payloadHashes.includes(old.payloadHash) || old.expiresAt <= now)
                 throw new ServiceDenied();
             return { kind: "DUPLICATE" as const, status: old.status };
         }
-        const config = await tx.aiServiceConfig.findUnique({ where: { environment } });
-        if (!config || config.paused)
+        if (input.nonce) {
+            await consumeIssuedNonce(tx, environment, input.nonce, now);
+        }
+        const recoveryNow = await judgmentClock(tx);
+        if (!(recoveryNow instanceof Date) || !Number.isFinite(recoveryNow.getTime())) throw new ServiceDenied();
+        await recoverInTransaction(tx, environment, recoveryNow);
+        if (testBot) {
+            const rows = await tx.$queryRaw<Array<{ environment: string }>>`SELECT environment FROM "AiServiceConfig" WHERE environment::text = ${environment} FOR UPDATE`;
+            if (rows.length !== 1) throw new ServiceDenied();
+        }
+        const config = await tx.aiServiceConfig.findUnique({ where: { environment }, ...(testBot ? { select: { provider: true, model: true, inputNanoUsdPerToken: true, outputNanoUsdPerToken: true, fxMilliKrwPerUsd: true, fxCheckedAt: true, priceVersion: true, hmacVersions: true } } : {}) });
+        if (!config || (!testBot && config.paused))
             throw new ServiceDenied();
         const versions = [...new Set(input.requestHashes.map(h => h.split(":")[0]))];
-        if ((config.hmacVersions ?? []).some(v => !versions.includes(v)))
+        if (testBot ? [...(config.hmacVersions ?? [])].sort().join(",") !== [...versions].sort().join(",") : (config.hmacVersions ?? []).some(v => !versions.includes(v)))
             throw new ServiceDenied();
-        if (versions.some(v => !(config.hmacVersions ?? []).includes(v)))
+        if (!testBot && versions.some(v => !(config.hmacVersions ?? []).includes(v)))
             await tx.aiServiceConfig.update({ where: { environment }, data: { hmacVersions: { set: versions }, version: { increment: 1 } } });
         const price: Price = { ...billingContract(config.provider, config.model), inputNanoUsdPerToken: config.inputNanoUsdPerToken, outputNanoUsdPerToken: config.outputNanoUsdPerToken,
             fxMilliKrwPerUsd: config.fxMilliKrwPerUsd, fxCheckedAt: config.fxCheckedAt, priceVersion: config.priceVersion };
@@ -107,6 +139,14 @@ export async function claim(db: Database, input: ClaimInput) {
                 await tx.aiServiceQuotaBucket.create({ data: { environment, kind: w.kind, window: w.window, aliases: w.aliases, accepted: 1, expiresAt: w.expiresAt } });
         }
         await tx.aiServiceBudgetMonth.update({ where: { id: bucket.id }, data: { reservedKrw: { increment: reservedKrw }, version: { increment: 1 } } });
+        if (testBot) {
+            const dbNow = await judgmentClock(tx);
+            if (!(dbNow instanceof Date) || !Number.isFinite(+dbNow)) throw new ServiceDenied();
+            assertTestBotSkillEnabled(process.env, dbNow);
+            if (!input.testBotScope || !input.nonce || !verifyTestBotAuthorization(input.testBotAuthorization, {
+                env: process.env, environment, auth: input.authContext, scope: input.testBotScope, nonce: input.nonce,
+            })) throw new ServiceDenied();
+        }
         const row = await tx.aiServiceRequest.create({ data: { id: randomUUID(), environment, authKind, month, requestKey: input.requestHashes[0], requestHashes: input.requestHashes,
                 payloadHash: input.payloadHashes[0], subjectHashes: input.subjectHashes, reservedKrw,
                 // OQ-12 P0-A (P-3): the live path no longer calls a model, so the
@@ -118,6 +158,11 @@ export async function claim(db: Database, input: ClaimInput) {
                 attemptDeadline: new Date(now.getTime() + 3500) } });
         return { kind: "CLAIMED" as const, row, price };
     });
+}
+// Compatibility entry point is closed; ordinary retries use claim directly.
+export async function recoverNonceClaim(_db: Database, _input: ClaimInput & { nonce: NonceSubmission }): Promise<never> {
+    void _db; void _input;
+    throw new ServiceDenied();
 }
 export async function markDispatched(db: Database, environment: Environment, id: string, attempt: number, now: Date) {
     return transaction(db, environment, async (tx) => {

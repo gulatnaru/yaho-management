@@ -44,6 +44,37 @@ export enum SkillDiagCode {
     S8B_REG_TEST_LENGTH = "S8B_REG_TEST_LENGTH",
     S8B_REG_TEST_EQUALS_PROD = "S8B_REG_TEST_EQUALS_PROD",
     S8B_SCOPE_EXPIRED = "S8B_SCOPE_EXPIRED",
+    S9_ENV_NOT_PREVIEW = "S9_ENV_NOT_PREVIEW",
+    S9_GATE_OFF = "S9_GATE_OFF",
+    S9_REG_TEST_BOT_MISSING = "S9_REG_TEST_BOT_MISSING",
+    S9_REG_TEST_BOT_LENGTH = "S9_REG_TEST_BOT_LENGTH",
+    S9_REG_TEST_BOT_EQUALS_PROD = "S9_REG_TEST_BOT_EQUALS_PROD",
+    S9_REG_TEST_BOT_EQUALS_SYNTHETIC = "S9_REG_TEST_BOT_EQUALS_SYNTHETIC",
+    S9_RUN_MISSING = "S9_RUN_MISSING",
+    S9_RUN_FORMAT = "S9_RUN_FORMAT",
+    S9_EXPIRY_MISSING = "S9_EXPIRY_MISSING",
+    S9_EXPIRY_INVALID = "S9_EXPIRY_INVALID",
+    S9_EXPIRY_PASSED = "S9_EXPIRY_PASSED",
+    S9_CLOCK_INVALID = "S9_CLOCK_INVALID",
+    S9_BODY_JSON_INVALID = "S9_BODY_JSON_INVALID",
+    S9_BODY_SCHEMA_INVALID = "S9_BODY_SCHEMA_INVALID",
+    S9_BOT_ID_MISSING = "S9_BOT_ID_MISSING",
+    S9_BOT_MISMATCH = "S9_BOT_MISMATCH",
+    S9_ACCOUNT_UNKNOWN = "S9_ACCOUNT_UNKNOWN",
+    S9_ACCOUNT_AMBIGUOUS = "S9_ACCOUNT_AMBIGUOUS",
+    S9_BLOCK_MISMATCH = "S9_BLOCK_MISMATCH",
+    S9_UTTERANCE_UNKNOWN = "S9_UTTERANCE_UNKNOWN",
+    S9_CALLBACK_PRESENT = "S9_CALLBACK_PRESENT",
+    S9_NONCE_MISSING = "S9_NONCE_MISSING",
+    S9_NONCE_FORMAT = "S9_NONCE_FORMAT",
+    S9_NONCE_AMBIGUOUS = "S9_NONCE_AMBIGUOUS",
+    S9_NONCE_BINDING_MISMATCH = "S9_NONCE_BINDING_MISMATCH",
+    S9_BINDING_UNAPPROVED = "S9_BINDING_UNAPPROVED",
+    S9_SCOPE_EXPIRED = "S9_SCOPE_EXPIRED",
+    S9_SCOPE_PASSED = "S9_SCOPE_PASSED",
+    S9_WINDOW_NOT_STARTED = "S9_WINDOW_NOT_STARTED",
+    S9_CLAIM_SETTLED = "S9_CLAIM_SETTLED",
+    S9_CLAIM_UNRESOLVED = "S9_CLAIM_UNRESOLVED",
     S0_UNKNOWN = "S0_UNKNOWN",
 }
 export class SkillDiagDenied extends ServiceDenied {
@@ -84,4 +115,46 @@ export async function emitSkillDiag(input: DiagInput, deps?: { db?: Pick<PrismaC
             if (timer !== undefined) clearTimeout(timer);
         }
     } catch { /* Diagnostics must not affect the response. */ }
+}
+export async function writeSkillDiagStrict(input: DiagInput, deps?: { db?: Pick<PrismaClient, "aiServiceSkillDiag"> }): Promise<void> {
+    if (process.env.VERCEL_ENV !== "preview") return;
+    const timestamp = new Date();
+    const deploymentId = process.env.VERCEL_DEPLOYMENT_ID ?? null;
+    const flag = input.code === SkillDiagCode.S3_MISMATCH ? input.testSecretConfigured : undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+        const insert = Promise.resolve((deps?.db ?? prisma).aiServiceSkillDiag.create({ data: {
+            correlationId: input.correlationId, environment: "PREVIEW", stageCode: input.code,
+            testSecretConfigured: flag ?? null, deploymentId, diagVersion: 1, emittedAt: timestamp,
+        } }));
+        void insert.catch(() => {});
+        await Promise.race([insert, new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(new Error("timeout")), 3000);
+        })]);
+    } finally {
+        if (timer !== undefined) clearTimeout(timer);
+    }
+}
+export async function transitionSkillDiagStrict(correlationId: string, code: SkillDiagCode.S9_CLAIM_SETTLED | SkillDiagCode.S9_CLAIM_UNRESOLVED, deps?: { db?: Pick<PrismaClient, "aiServiceSkillDiag" | "$transaction"> }): Promise<void> {
+    if (code !== SkillDiagCode.S9_CLAIM_SETTLED && code !== SkillDiagCode.S9_CLAIM_UNRESOLVED) throw new ServiceDenied();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+        let expired = false;
+        const update = (deps?.db ?? prisma).$transaction(async tx => {
+            await tx.$executeRaw`SET LOCAL statement_timeout = '2500ms'`;
+            if (expired) throw new ServiceDenied();
+            const result = await tx.aiServiceSkillDiag.updateMany({
+                where: { correlationId, environment: "PREVIEW", stageCode: SkillDiagCode.S9_SCOPE_PASSED },
+                data: { stageCode: code },
+            });
+            if (expired || result.count !== 1) throw new ServiceDenied();
+            return result;
+        }, { maxWait: 2500, timeout: 2500 });
+        const result = await Promise.race([update, new Promise<never>((_, reject) => {
+            timer = setTimeout(() => { expired = true; reject(new Error("timeout")); }, 3000);
+        })]);
+        if (result.count !== 1) throw new ServiceDenied();
+    } finally {
+        if (timer !== undefined) clearTimeout(timer);
+    }
 }

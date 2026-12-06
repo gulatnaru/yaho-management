@@ -8,6 +8,7 @@ import { assertSyntheticScope } from "@/server/ai-service/synthetic-scope";
 import * as syntheticScope from "@/server/ai-service/synthetic-scope";
 import type { LiveDependenciesInput } from "@/server/ai-service/factory";
 import { skillHandoffCard } from "@/server/ai-service/contracts";
+import { GENERAL_HANDOFF } from "@/server/ai-service/guard-v2";
 import { fakeDb } from "./fake-db";
 import { realRequestPayload } from "./real-request-fixture";
 
@@ -63,7 +64,7 @@ describe("skill route diagnostics", () => {
         expect(scopeCheck).toHaveBeenCalledTimes(2);
         expect(scopeCheck.mock.results[1].type).toBe("throw");
         expect(res.status).toBe(200);
-        expect(await res.json()).toEqual(skillHandoffCard());
+        expect(await res.json()).toEqual(skillHandoffCard(GENERAL_HANDOFF));
         expect(mocks.create).not.toHaveBeenCalled();
         expect(f.state.aiServiceSkillDiag).toHaveLength(0);
     });
