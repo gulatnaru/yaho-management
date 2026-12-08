@@ -1,10 +1,9 @@
 import "server-only";
 import type { Environment } from "./contracts";
 
-// Each environment has an independent, immutable list; no pairs are approved yet.
 export type ApprovedProgramList = Readonly<{ expectedBlock: string; expectedMessage: string }>;
 const approved: Readonly<Record<Environment, Readonly<Record<string, ApprovedProgramList>>>> = Object.freeze({
-    PREVIEW: Object.freeze({}),
+    PREVIEW: Object.freeze({ PROGRAM_LIST: Object.freeze({ expectedBlock: "6b17edae842df9476709504e", expectedMessage: "프로그램 안내" }) }),
     PRODUCTION: Object.freeze({}),
 });
 

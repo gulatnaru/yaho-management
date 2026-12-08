@@ -71,10 +71,10 @@ describe("nonce registry and DB clock (isolated PostgreSQL)", () => {
         expect(await db.aiServiceNonce.count({ where: { environment: "PRODUCTION" } })).toBe(before);
         for (const log of logs) expect(log).not.toHaveBeenCalled();
     });
-    it("rejects the empty registry and runtime request-derived extra arguments", async () => {
+    it("rejects the empty production registry and runtime request-derived extra arguments", async () => {
         const logs = [vi.spyOn(console, "log"), vi.spyOn(console, "warn"), vi.spyOn(console, "error")];
         const before = await db.aiServiceNonce.count({ where: { environment: "PREVIEW" } });
-        await expect(issueNonce(db, "PREVIEW", "PROGRAM_LIST")).rejects.toBeInstanceOf(ServiceDenied);
+        await expect(issueNonce(db, "PRODUCTION", "PROGRAM_LIST")).rejects.toBeInstanceOf(ServiceDenied);
         vi.spyOn(registry, "approvedProgramList").mockReturnValue(pair);
         const unsafeIssue = issueNonce as unknown as (...args: unknown[]) => Promise<string>;
         await expect(unsafeIssue(db, "PREVIEW", "PROGRAM_LIST", { ...pair, payloadHash: "REQUEST_SENTINEL" })).rejects.toBeInstanceOf(ServiceDenied);
