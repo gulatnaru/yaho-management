@@ -37,7 +37,10 @@ export function validateTestBotScope(raw: string, env: Readonly<Record<string, s
     let value: unknown;
     try { value = JSON.parse(raw); } catch { return fail(C.S9_BODY_JSON_INVALID); }
     const result = requestSchema.safeParse(value);
-    if (!result.success) fail(C.S9_BODY_SCHEMA_INVALID);
+    if (!result.success) {
+        const top = result.error.issues[0]?.path[0];
+        fail(top === "bot" ? C.S9_SCHEMA_BOT : top === "userRequest" ? C.S9_SCHEMA_USER_REQUEST : top === "action" ? C.S9_SCHEMA_ACTION : C.S9_BODY_SCHEMA_INVALID);
+    }
     const body = result.data;
     assertTestBotSkillEnabled(env, now);
     const run = env.AI_SERVICE_TEST_BOT_RUN_ID;
@@ -66,7 +69,7 @@ export function validateTestBotScope(raw: string, env: Readonly<Record<string, s
     if (Object.hasOwn(body.userRequest, "callbackUrl")) fail(C.S9_CALLBACK_PRESENT);
     const { clientExtra, ...action } = body.action;
     if (hasNonce({ ...body, action })) fail(C.S9_NONCE_AMBIGUOUS);
-    if (hasSensitive(body)) fail(C.S9_BODY_SCHEMA_INVALID);
+    if (hasSensitive(body)) fail(C.S9_BODY_SENSITIVE);
     if (clientExtra == null || !Object.hasOwn(clientExtra, "nonce")) fail(C.S9_NONCE_MISSING);
     if (Object.keys(clientExtra).length !== 1) fail(C.S9_NONCE_AMBIGUOUS);
     if (typeof clientExtra.nonce !== "string" || !/^[a-f0-9]{64}$/.test(clientExtra.nonce)) fail(C.S9_NONCE_FORMAT);

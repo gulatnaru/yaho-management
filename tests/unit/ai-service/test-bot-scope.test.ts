@@ -27,7 +27,7 @@ describe("test bot scope", () => {
         const { env } = fixture();
         expect(() => validateTestBotScope(" ".repeat(16385), env)).toThrowError(expect.objectContaining({ diagCode: C.S5_BODY_TOO_LARGE }));
         expect(() => validateTestBotScope("{", env)).toThrowError(expect.objectContaining({ diagCode: C.S9_BODY_JSON_INVALID }));
-        expect(() => validateTestBotScope("{}", env)).toThrowError(expect.objectContaining({ diagCode: C.S9_BODY_SCHEMA_INVALID }));
+        expect(() => validateTestBotScope("{}", env)).toThrowError(expect.objectContaining({ diagCode: C.S9_SCHEMA_BOT }));
     });
     it.each([
         ["VERCEL_ENV", "", C.S9_ENV_NOT_PREVIEW], ["AI_SERVICE_TEST_BOT_ENABLED", "", C.S9_GATE_OFF],
@@ -78,7 +78,7 @@ describe("test bot scope", () => {
     it("rejects sensitive input outside account and nonce fields", () => {
         const { env, body } = fixture();
         const item = { ...body, metadata: { contact: ["person", "example.test"].join("@") } };
-        expect(() => validateTestBotScope(JSON.stringify(item), env)).toThrowError(expect.objectContaining({ diagCode: C.S9_BODY_SCHEMA_INVALID }));
+        expect(() => validateTestBotScope(JSON.stringify(item), env)).toThrowError(expect.objectContaining({ diagCode: C.S9_BODY_SENSITIVE }));
     });
     it("rejects unavailable bindings and forged or expired scopes", () => {
         const { env, body } = fixture();
