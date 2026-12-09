@@ -21,8 +21,8 @@ describe("QuickReply inbound evidence", () => {
         expect(lookup).not.toHaveBeenCalled();
     });
 
-    it.each(["PREVIEW", "PRODUCTION"] as const)("rejects well-formed evidence because the real %s registry has no approval", environment => {
-        const lookup = vi.spyOn(registry, "approvedProgramList");
+    it.each(["PREVIEW", "PRODUCTION"] as const)("rejects well-formed evidence because the registry has no approval for %s", environment => {
+        const lookup = vi.spyOn(registry, "approvedProgramList").mockReturnValue(undefined);
         expect(() => checkQuickReplyInbound(payload({ nonce }), environment)).toThrow(new ServiceDenied());
         expect(lookup).toHaveBeenCalledOnce();
         expect(lookup).toHaveBeenCalledWith(environment, "PROGRAM_LIST");

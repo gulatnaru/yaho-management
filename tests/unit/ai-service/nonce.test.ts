@@ -26,7 +26,7 @@ describe("server-owned issuance", () => {
     const pair = { expectedBlock: "synthetic-block", expectedMessage: "synthetic-message" };
     it("denies issuance with the empty production registry", async () => {
         const { db, create } = fakeDb();
-        await expect(issueNonce(db, "PREVIEW", "PROGRAM_LIST")).rejects.toThrow();
+        await expect(issueNonce(db, "PRODUCTION", "PROGRAM_LIST")).rejects.toThrow();
         expect(create).not.toHaveBeenCalled();
     });
     it("inserts precisely one binding constructed from a synthetic approved pair and server clock", async () => {
