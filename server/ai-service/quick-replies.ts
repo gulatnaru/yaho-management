@@ -27,11 +27,11 @@ export const quickReplyTriggerSchema = z.discriminatedUnion("connection", [
     z.object({ connection: z.literal("block"), trigger: z.literal("QUICKREPLY_BUTTON_BLOCK") }).strict(),
 ]);
 
-// R-5 일괄 승인 (2026-12-02 흥영 결정): 6개 메뉴의 전송값은 라벨과 동일하다.
+// R-5 일괄 승인 (2026-12-02 흥영 결정): 6개 메뉴의 전송값은 라벨과 동일하다 — 단, PROGRAM_LIST는 결정 611·614(D1)에 따라 예외로, 전송값은 "프로그램 전체를 알려 주세요"이다.
 // messageText는 전송값일 뿐 신뢰 증거가 아니다 — 가드·핸들러는 이 값을
 // 검증 입력으로 사용하지 않는다.
 export const APPROVED_MESSAGE_TEXTS: Readonly<Record<string, string>> = Object.freeze({
-    PROGRAM_LIST: "프로그램 안내",
+    PROGRAM_LIST: "프로그램 전체를 알려 주세요",
     PERIOD_SCHEDULE: "이번 주 일정",
     AVAILABILITY: "신청 가능 여부",
     "PRICE + PAYMENT": "가격·결제",

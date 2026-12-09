@@ -37,7 +37,10 @@ describe("Q1 quick replies", () => {
     // 전송값을 반환한다 (동작 변경 — 기대값 완화가 아니라 승인된 동작 반영).
     it("rejects unregistered menus and returns the approved text for registered menus", () => {
         expect(() => createQuickReply("unregistered")).toThrow();
-        for (const menu of QUICK_REPLY_MENUS) expect(createQuickReply(menu.id).messageText).toBe(menu.label);
+        for (const menu of QUICK_REPLY_MENUS) {
+            const expectedMessageText = menu.id === "PROGRAM_LIST" ? "프로그램 전체를 알려 주세요" : menu.label;
+            expect(createQuickReply(menu.id).messageText).toBe(expectedMessageText);
+        }
     });
 
     it("rejects empty, missing, and additional quick reply fields", () => {
@@ -70,20 +73,20 @@ describe("Q1 quick replies", () => {
 describe("R-5 approved message texts (continue-8 stage 1)", () => {
     // 6건: 전송값 정확 + UTF-8 라벨 동등
     it.each([
-        ["PROGRAM_LIST", "프로그램 안내"],
-        ["PERIOD_SCHEDULE", "이번 주 일정"],
-        ["AVAILABILITY", "신청 가능 여부"],
-        ["PRICE + PAYMENT", "가격·결제"],
-        ["PREPARATION", "준비물·복장"],
-        ["CANCELLATION_REFUND", "취소·환불"],
-    ] as const)("menu %s sends exactly its label as UTF-8 messageText", (menuId, label) => {
+        ["PROGRAM_LIST", "프로그램 안내", "프로그램 전체를 알려 주세요"],
+        ["PERIOD_SCHEDULE", "이번 주 일정", "이번 주 일정"],
+        ["AVAILABILITY", "신청 가능 여부", "신청 가능 여부"],
+        ["PRICE + PAYMENT", "가격·결제", "가격·결제"],
+        ["PREPARATION", "준비물·복장", "준비물·복장"],
+        ["CANCELLATION_REFUND", "취소·환불", "취소·환불"],
+    ] as const)("menu %s sends its approved messageText as UTF-8 (label for five menus, separate text for PROGRAM_LIST)", (menuId, label, messageText) => {
         const reply = createQuickReply(menuId);
         expect(reply.label).toBe(label);
-        expect(reply.messageText).toBe(label);
-        expect(Buffer.from(reply.messageText, "utf8")).toEqual(Buffer.from(label, "utf8"));
-        expect(new TextEncoder().encode(reply.messageText)).toEqual(new TextEncoder().encode(label));
+        expect(reply.messageText).toBe(messageText);
+        expect(Buffer.from(reply.messageText, "utf8")).toEqual(Buffer.from(messageText, "utf8"));
+        expect(new TextEncoder().encode(reply.messageText)).toEqual(new TextEncoder().encode(messageText));
         expect(quickReplySchema.safeParse(reply).success).toBe(true);
-        expect(APPROVED_MESSAGE_TEXTS[menuId]).toBe(label);
+        expect(APPROVED_MESSAGE_TEXTS[menuId]).toBe(messageText);
     });
 
     // 1건: 정확한 message trigger
@@ -104,7 +107,7 @@ describe("R-5 approved message texts (continue-8 stage 1)", () => {
         expect(Object.isFrozen(QUICK_REPLY_BLOCK_CONFIGS)).toBe(true);
         for (const config of QUICK_REPLY_MENU_CONFIGS) expect(Object.isFrozen(config)).toBe(true);
         expect(() => { (APPROVED_MESSAGE_TEXTS as Record<string, string>).PROGRAM_LIST = "위조"; }).toThrow();
-        expect(APPROVED_MESSAGE_TEXTS.PROGRAM_LIST).toBe("프로그램 안내");
+        expect(APPROVED_MESSAGE_TEXTS.PROGRAM_LIST).toBe("프로그램 전체를 알려 주세요");
     });
 
     // 1건: 미등록 ID 거부

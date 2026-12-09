@@ -12,7 +12,8 @@ describe("R-5 trust boundary: message text and trigger alone authorize no button
     it("direct input of an approved messageText carries no button evidence", () => {
         for (const menu of QUICK_REPLY_MENUS) {
             const reply = createQuickReply(menu.id);
-            expect(reply.messageText).toBe(menu.label);
+            const expectedMessageText = menu.id === "PROGRAM_LIST" ? "프로그램 전체를 알려 주세요" : menu.label;
+            expect(reply.messageText).toBe(expectedMessageText);
             // 전송값에는 버튼 증거가 없다 (nonce·trigger·메뉴 바인딩 없음).
             expect(reply).not.toHaveProperty("trigger");
             expect(reply).not.toHaveProperty("nonce");
