@@ -63,6 +63,15 @@ describe("test bot scope", () => {
         const overBody = structuredClone(body);
         overBody.bot.id = `${over}!`;
         expect(() => validateTestBotScope(JSON.stringify(overBody), overEnv)).toThrowError(expect.objectContaining({ diagCode: C.S9_SCHEMA_BOT_ID_INVALID_STRING }));
+        const numericBotId = structuredClone(body);
+        numericBotId.bot.id = 123 as never;
+        expect(() => validateTestBotScope(JSON.stringify(numericBotId), env)).toThrowError(expect.objectContaining({ diagCode: C.S9_SCHEMA_BOT_ID_INVALID_TYPE }));
+        const invalidActionId = structuredClone(body);
+        invalidActionId.action.id = "!";
+        expect(() => validateTestBotScope(JSON.stringify(invalidActionId), env)).toThrowError(expect.objectContaining({ diagCode: C.S9_SCHEMA_ACTION_ID_INVALID_STRING }));
+        const invalidBotId = structuredClone(body);
+        invalidBotId.bot.id = "bot/id?";
+        expect(() => validateTestBotScope(JSON.stringify(invalidBotId), env)).toThrowError(expect.objectContaining({ diagCode: C.S9_SCHEMA_BOT_ID_INVALID_STRING }));
     });
     it.each([
         ["VERCEL_ENV", "", C.S9_ENV_NOT_PREVIEW], ["AI_SERVICE_TEST_BOT_ENABLED", "", C.S9_GATE_OFF],
