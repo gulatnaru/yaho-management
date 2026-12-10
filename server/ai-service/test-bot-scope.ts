@@ -18,6 +18,40 @@ export type TestBotScope = object & { readonly __testBotScope: unique symbol };
 const scopes = new WeakMap<object, { expires: number; run: string; body?: RequestBody }>();
 const sensitive = [/\d{6}[-\s]?\d{7}/, /(?:0\d{1,2}|\+82[-.\s]?\d{1,2})[-.\s]?\d{3,4}[-.\s]?\d{4}/, /[\w.+-]+@[\w.-]+\.[a-z]{2,}/i, healthKeywordPattern, /(생년월일|생일|출생|태어난)[^\d]{0,8}(19|20)\d{2}[-./년\s]?\d{1,2}[-./월\s]?\d{1,2}/, /(19|20)\d{2}년\s?\d{1,2}월\s?\d{1,2}일\s?생/, /(19|20)\d{2}년생/];
 function fail(code: C): never { throw new SkillDiagDenied(code); }
+const schemaDiagEntries: ReadonlyArray<readonly [readonly string[], string, C]> = [
+    [[], "invalid_type", C.S9_SCHEMA_ROOT_INVALID_TYPE],
+    [["bot"], "invalid_type", C.S9_SCHEMA_BOT_INVALID_TYPE],
+    [["bot", "id"], "invalid_type", C.S9_SCHEMA_BOT_ID_INVALID_TYPE],
+    [["bot", "id"], "invalid_string", C.S9_SCHEMA_BOT_ID_INVALID_STRING],
+    [["userRequest"], "invalid_type", C.S9_SCHEMA_USER_REQUEST_INVALID_TYPE],
+    [["userRequest", "utterance"], "invalid_type", C.S9_SCHEMA_USER_REQUEST_UTTERANCE_INVALID_TYPE],
+    [["userRequest", "utterance"], "too_small", C.S9_SCHEMA_USER_REQUEST_UTTERANCE_TOO_SMALL],
+    [["userRequest", "utterance"], "too_big", C.S9_SCHEMA_USER_REQUEST_UTTERANCE_TOO_BIG],
+    [["userRequest", "user"], "invalid_type", C.S9_SCHEMA_USER_REQUEST_USER_INVALID_TYPE],
+    [["userRequest", "user", "id"], "invalid_type", C.S9_SCHEMA_USER_REQUEST_USER_ID_INVALID_TYPE],
+    [["userRequest", "user", "id"], "too_small", C.S9_SCHEMA_USER_REQUEST_USER_ID_TOO_SMALL],
+    [["userRequest", "user", "id"], "too_big", C.S9_SCHEMA_USER_REQUEST_USER_ID_TOO_BIG],
+    [["userRequest", "user", "type"], "invalid_type", C.S9_SCHEMA_USER_REQUEST_USER_TYPE_INVALID_TYPE],
+    [["userRequest", "user", "type"], "too_big", C.S9_SCHEMA_USER_REQUEST_USER_TYPE_TOO_BIG],
+    [["userRequest", "block"], "invalid_type", C.S9_SCHEMA_USER_REQUEST_BLOCK_INVALID_TYPE],
+    [["userRequest", "block", "id"], "invalid_type", C.S9_SCHEMA_USER_REQUEST_BLOCK_ID_INVALID_TYPE],
+    [["action"], "invalid_type", C.S9_SCHEMA_ACTION_INVALID_TYPE],
+    [["action", "id"], "invalid_type", C.S9_SCHEMA_ACTION_ID_INVALID_TYPE],
+    [["action", "id"], "invalid_string", C.S9_SCHEMA_ACTION_ID_INVALID_STRING],
+    [["action", "name"], "invalid_type", C.S9_SCHEMA_ACTION_NAME_INVALID_TYPE],
+    [["action", "name"], "too_big", C.S9_SCHEMA_ACTION_NAME_TOO_BIG],
+    [["action", "params"], "invalid_type", C.S9_SCHEMA_ACTION_PARAMS_INVALID_TYPE],
+    [["action", "params", "PARAM_KEY"], "invalid_type", C.S9_SCHEMA_ACTION_PARAMS_PARAM_KEY_INVALID_TYPE],
+    [["action", "detailParams"], "invalid_type", C.S9_SCHEMA_ACTION_DETAIL_PARAMS_INVALID_TYPE],
+    [["action", "clientExtra"], "invalid_type", C.S9_SCHEMA_ACTION_CLIENT_EXTRA_INVALID_TYPE],
+];
+function schemaDiagCode(issue: { path: readonly (string | number)[]; code: string } | undefined): C | undefined {
+    if (!issue) return undefined;
+    const path = issue.path.length === 3 && issue.path[0] === "action" && issue.path[1] === "params" && typeof issue.path[2] === "string"
+        ? ["action", "params", "PARAM_KEY"]
+        : issue.path;
+    return schemaDiagEntries.find(([entryPath, entryCode]) => entryCode === issue.code && entryPath.length === path.length && entryPath.every((segment, index) => segment === path[index]))?.[2];
+}
 function hasNonce(value: unknown): boolean {
     if (Array.isArray(value)) return value.some(hasNonce);
     return typeof value === "object" && value !== null && Object.entries(value).some(([key, item]) => key === "nonce" || hasNonce(item));
@@ -38,8 +72,7 @@ export function validateTestBotScope(raw: string, env: Readonly<Record<string, s
     try { value = JSON.parse(raw); } catch { return fail(C.S9_BODY_JSON_INVALID); }
     const result = requestSchema.safeParse(value);
     if (!result.success) {
-        const top = result.error.issues[0]?.path[0];
-        fail(top === "bot" ? C.S9_SCHEMA_BOT : top === "userRequest" ? C.S9_SCHEMA_USER_REQUEST : top === "action" ? C.S9_SCHEMA_ACTION : C.S9_BODY_SCHEMA_INVALID);
+        fail(schemaDiagCode(result.error.issues[0]) ?? C.S9_BODY_SCHEMA_INVALID);
     }
     const body = result.data;
     assertTestBotSkillEnabled(env, now);

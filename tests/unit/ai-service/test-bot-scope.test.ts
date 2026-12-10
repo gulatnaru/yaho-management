@@ -24,10 +24,18 @@ describe("test bot scope", () => {
         expect(JSON.parse(pseudonym).userRequest.user.properties).toEqual({});
     });
     it("rejects oversized, malformed and incomplete bodies in that order", () => {
-        const { env } = fixture();
+        const { env, body } = fixture();
         expect(() => validateTestBotScope(" ".repeat(16385), env)).toThrowError(expect.objectContaining({ diagCode: C.S5_BODY_TOO_LARGE }));
         expect(() => validateTestBotScope("{", env)).toThrowError(expect.objectContaining({ diagCode: C.S9_BODY_JSON_INVALID }));
-        expect(() => validateTestBotScope("{}", env)).toThrowError(expect.objectContaining({ diagCode: C.S9_SCHEMA_BOT }));
+        expect(() => validateTestBotScope("{}", env)).toThrowError(expect.objectContaining({ diagCode: C.S9_SCHEMA_BOT_INVALID_TYPE }));
+        const invalidBotId = structuredClone(body);
+        invalidBotId.bot.id = "!";
+        expect(() => validateTestBotScope(JSON.stringify(invalidBotId), env)).toThrowError(expect.objectContaining({ diagCode: C.S9_SCHEMA_BOT_ID_INVALID_STRING }));
+        const invalidParams = { ...body, action: { ...body.action, params: { fixedKey: 1 } } };
+        let paramsCode: C | undefined;
+        try { validateTestBotScope(JSON.stringify(invalidParams), env); } catch (error) { paramsCode = (error as { diagCode: C }).diagCode; }
+        expect(paramsCode).toBe(C.S9_SCHEMA_ACTION_PARAMS_PARAM_KEY_INVALID_TYPE);
+        expect(String(paramsCode)).not.toContain("fixedKey");
     });
     it.each([
         ["VERCEL_ENV", "", C.S9_ENV_NOT_PREVIEW], ["AI_SERVICE_TEST_BOT_ENABLED", "", C.S9_GATE_OFF],

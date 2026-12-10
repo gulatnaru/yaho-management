@@ -58,7 +58,7 @@ describe("test bot route", () => {
             { secret: synthetic, body: "{}", code: diag.SkillDiagCode.S3_MISMATCH },
             { secret: bot, body: " ".repeat(16385), code: diag.SkillDiagCode.S5_BODY_TOO_LARGE },
             { secret: bot, body: "{", code: diag.SkillDiagCode.S9_BODY_JSON_INVALID },
-            { secret: bot, body: "{}", code: diag.SkillDiagCode.S9_SCHEMA_BOT },
+            { secret: bot, body: "{}", code: diag.SkillDiagCode.S9_SCHEMA_BOT_INVALID_TYPE },
         ];
         for (const item of cases) {
             const response = await POST(new Request("https://example.test", { method: "POST", headers: { "x-yaho-skill-key": item.secret }, body: item.body }));
