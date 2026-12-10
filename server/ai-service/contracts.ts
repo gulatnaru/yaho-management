@@ -24,6 +24,7 @@ export function parse<T>(schema: z.ZodType<T>, value: unknown): T {
     return result.data;
 }
 export const safeId = z.string().regex(/^[a-zA-Z0-9_-]{1,120}$/);
+export const botIdSchema = z.string().regex(/^[a-zA-Z0-9_-]{1,120}!?$/).transform((v) => (v.endsWith("!") ? v.slice(0, -1) : v));
 export const toolCallSchema = z.discriminatedUnion("name", [
     z.object({ name: z.literal("list_public_programs"), args: z.object({}).strict() }).strict(),
     z.object({ name: z.literal("list_public_classes"), args: z.object({ programHandle: safeId.nullable() }).strict() }).strict(),
@@ -57,7 +58,7 @@ export const guidanceSchema = z.object({ topic: z.enum(["POLICY", "PREPARATION",
     content: z.string().trim().min(1).max(1000), approved: z.boolean(), expectedVersion: z.number().int().nonnegative() }).strict();
 export const recordSchema = z.object({ utterance: z.string().max(1000), reply: z.string().max(1000) }).strict();
 export const skillSchema = z.object({
-    bot: z.object({ id: safeId }).passthrough(),
+    bot: z.object({ id: botIdSchema }).passthrough(),
     userRequest: z.object({ utterance: z.string().trim().min(1).max(1000),
         user: z.object({ id: z.string().min(1).max(128), type: z.string().max(40).optional() }).passthrough(),
         callbackUrl: z.string().url().optional() }).passthrough(),

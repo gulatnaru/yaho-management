@@ -441,6 +441,11 @@ describe("synthetic internal Kakao Skill v2 adapter", () => {
         expect(JSON.parse(service.mock.calls[0][1])).toEqual({ bot: { id: "synthetic-bot" },
             userRequest: { utterance: "야호 준비물 알려 주세요", user: { id: "synthetic-subject" } },
             action: { id: "synthetic-action", name: "synthetic" } });
+        const bangService = vi.fn<SkillService>(async () => ({ kind: "TEXT", reply: skillReply(guidance) }));
+        const bangBody = { ...payload(), bot: { id: "synthetic-bot!" } };
+        expect(await handleKakaoSkill(headers(), JSON.stringify(bangBody), requestId, deps, bangService)).toEqual(skillReply(guidance));
+        expect(JSON.parse(bangService.mock.calls[0][1]).bot.id).toBe("synthetic-bot");
+        expect(JSON.parse(bangService.mock.calls[0][1]).bot.id).toBe(deps.botId);
     });
 
     it("clears timers on normal completion and synchronous delegate errors", async () => {

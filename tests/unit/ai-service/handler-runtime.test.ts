@@ -155,6 +155,15 @@ describe("isolated Skill flow", () => {
         body.userRequest.callbackUrl = "https://example.test";
         expect(() => parseSkill(JSON.stringify(body), "synthetic-bot")).toThrow();
         expect(() => parseSkill(" ".repeat(17000), "synthetic-bot")).toThrow();
+        const bang = JSON.parse(raw);
+        bang.bot.id = "synthetic-bot!";
+        expect(parseSkill(JSON.stringify(bang), "synthetic-bot").bot.id).toBe("synthetic-bot");
+        const double = JSON.parse(raw);
+        double.bot.id = "synthetic-bot!!";
+        expect(() => parseSkill(JSON.stringify(double), "synthetic-bot")).toThrow();
+        const other = JSON.parse(raw);
+        other.bot.id = "different-bot!";
+        expect(() => parseSkill(JSON.stringify(other), "synthetic-bot")).toThrow();
     });
     it("doesnotacceptweak authsecret", () => expect(() => authenticateSkill(new Headers({ "x-yaho-skill-key": "x" }), { prod: "x" }, "PREVIEW")).toThrow());
 

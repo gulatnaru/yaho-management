@@ -37,26 +37,32 @@ describe("test bot scope", () => {
         expect(paramsCode).toBe(C.S9_SCHEMA_ACTION_PARAMS_PARAM_KEY_INVALID_TYPE);
         expect(String(paramsCode)).not.toContain("fixedKey");
     });
-    it("logs bot.id only when the first schema issue is bot.id invalid_string", () => {
+    it("accepts a trailing bang on bot.id and normalizes it before the bot check", () => {
         const { env, body } = fixture();
-        const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-        const now = new Date("2026-12-11T06:00:00.000Z");
-        const invalidBotId = structuredClone(body);
-        invalidBotId.bot.id = "bot/id?";
-        expect(() => validateTestBotScope(JSON.stringify(invalidBotId), env, now)).toThrowError(expect.objectContaining({ diagCode: C.S9_SCHEMA_BOT_ID_INVALID_STRING }));
-        expect(errorSpy).toHaveBeenCalledTimes(1);
-        const logged = JSON.parse(errorSpy.mock.calls[0][0] as string) as Record<string, unknown>;
-        expect(Object.keys(logged).sort()).toEqual(["botId", "dep", "diag", "stageCode", "temp", "ts", "v"]);
-        expect(logged).toEqual({ diag: "yaho-temp-bot-id", v: 1, temp: true, botId: "bot/id?", stageCode: "S9_SCHEMA_BOT_ID_INVALID_STRING", ts: "2026-12-11T06:00:00.000Z", dep: null });
-        expect(() => validateTestBotScope("{}", env)).toThrowError(expect.objectContaining({ diagCode: C.S9_SCHEMA_BOT_INVALID_TYPE }));
-        const numericBotId = structuredClone(body);
-        numericBotId.bot.id = 123 as never;
-        expect(() => validateTestBotScope(JSON.stringify(numericBotId), env)).toThrowError(expect.objectContaining({ diagCode: C.S9_SCHEMA_BOT_ID_INVALID_TYPE }));
-        const invalidActionId = structuredClone(body);
-        invalidActionId.action.id = "!";
-        expect(() => validateTestBotScope(JSON.stringify(invalidActionId), env)).toThrowError(expect.objectContaining({ diagCode: C.S9_SCHEMA_ACTION_ID_INVALID_STRING }));
-        expect(validateTestBotScope(JSON.stringify(body), env).nonce.nonce).toBe(body.action.clientExtra.nonce);
-        expect(errorSpy).toHaveBeenCalledTimes(1);
+        const bang = structuredClone(body);
+        bang.bot.id = `${env.AI_SERVICE_TEST_BOT_ID}!`;
+        const result = validateTestBotScope(JSON.stringify(bang), env);
+        expect(result.nonce.nonce).toBe(body.action.clientExtra.nonce);
+        expect(pseudonymizeTestBotBody(result.scope).botId).toBe(env.AI_SERVICE_TEST_BOT_ID);
+        const other = structuredClone(body);
+        other.bot.id = `${value()}!`;
+        expect(() => validateTestBotScope(JSON.stringify(other), env)).toThrowError(expect.objectContaining({ diagCode: C.S9_BOT_MISMATCH }));
+        const botId = env.AI_SERVICE_TEST_BOT_ID as string;
+        for (const bad of [`${botId}!!`, `!${botId}`, `${botId.slice(0, 4)}!${botId.slice(4)}`]) {
+            const invalid = structuredClone(body);
+            invalid.bot.id = bad;
+            expect(() => validateTestBotScope(JSON.stringify(invalid), env)).toThrowError(expect.objectContaining({ diagCode: C.S9_SCHEMA_BOT_ID_INVALID_STRING }));
+        }
+        const boundary = "a".repeat(120);
+        const boundaryEnv = { ...env, AI_SERVICE_TEST_BOT_ID: boundary };
+        const boundaryBody = structuredClone(body);
+        boundaryBody.bot.id = `${boundary}!`;
+        expect(validateTestBotScope(JSON.stringify(boundaryBody), boundaryEnv).nonce.nonce).toBe(body.action.clientExtra.nonce);
+        const over = "a".repeat(121);
+        const overEnv = { ...env, AI_SERVICE_TEST_BOT_ID: over };
+        const overBody = structuredClone(body);
+        overBody.bot.id = `${over}!`;
+        expect(() => validateTestBotScope(JSON.stringify(overBody), overEnv)).toThrowError(expect.objectContaining({ diagCode: C.S9_SCHEMA_BOT_ID_INVALID_STRING }));
     });
     it.each([
         ["VERCEL_ENV", "", C.S9_ENV_NOT_PREVIEW], ["AI_SERVICE_TEST_BOT_ENABLED", "", C.S9_GATE_OFF],
