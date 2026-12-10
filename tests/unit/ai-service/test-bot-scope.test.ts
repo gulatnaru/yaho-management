@@ -37,6 +37,27 @@ describe("test bot scope", () => {
         expect(paramsCode).toBe(C.S9_SCHEMA_ACTION_PARAMS_PARAM_KEY_INVALID_TYPE);
         expect(String(paramsCode)).not.toContain("fixedKey");
     });
+    it("logs bot.id only when the first schema issue is bot.id invalid_string", () => {
+        const { env, body } = fixture();
+        const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+        const now = new Date("2026-12-11T06:00:00.000Z");
+        const invalidBotId = structuredClone(body);
+        invalidBotId.bot.id = "bot/id?";
+        expect(() => validateTestBotScope(JSON.stringify(invalidBotId), env, now)).toThrowError(expect.objectContaining({ diagCode: C.S9_SCHEMA_BOT_ID_INVALID_STRING }));
+        expect(errorSpy).toHaveBeenCalledTimes(1);
+        const logged = JSON.parse(errorSpy.mock.calls[0][0] as string) as Record<string, unknown>;
+        expect(Object.keys(logged).sort()).toEqual(["botId", "dep", "diag", "stageCode", "temp", "ts", "v"]);
+        expect(logged).toEqual({ diag: "yaho-temp-bot-id", v: 1, temp: true, botId: "bot/id?", stageCode: "S9_SCHEMA_BOT_ID_INVALID_STRING", ts: "2026-12-11T06:00:00.000Z", dep: null });
+        expect(() => validateTestBotScope("{}", env)).toThrowError(expect.objectContaining({ diagCode: C.S9_SCHEMA_BOT_INVALID_TYPE }));
+        const numericBotId = structuredClone(body);
+        numericBotId.bot.id = 123 as never;
+        expect(() => validateTestBotScope(JSON.stringify(numericBotId), env)).toThrowError(expect.objectContaining({ diagCode: C.S9_SCHEMA_BOT_ID_INVALID_TYPE }));
+        const invalidActionId = structuredClone(body);
+        invalidActionId.action.id = "!";
+        expect(() => validateTestBotScope(JSON.stringify(invalidActionId), env)).toThrowError(expect.objectContaining({ diagCode: C.S9_SCHEMA_ACTION_ID_INVALID_STRING }));
+        expect(validateTestBotScope(JSON.stringify(body), env).nonce.nonce).toBe(body.action.clientExtra.nonce);
+        expect(errorSpy).toHaveBeenCalledTimes(1);
+    });
     it.each([
         ["VERCEL_ENV", "", C.S9_ENV_NOT_PREVIEW], ["AI_SERVICE_TEST_BOT_ENABLED", "", C.S9_GATE_OFF],
         ["AI_SERVICE_TEST_BOT_RUN_ID", "", C.S9_RUN_MISSING], ["AI_SERVICE_TEST_BOT_RUN_ID", "!", C.S9_RUN_FORMAT],

@@ -72,6 +72,14 @@ export function validateTestBotScope(raw: string, env: Readonly<Record<string, s
     try { value = JSON.parse(raw); } catch { return fail(C.S9_BODY_JSON_INVALID); }
     const result = requestSchema.safeParse(value);
     if (!result.success) {
+        // TEMPORARY (M12, decision 662): log bot.id once to identify the real Kakao value; remove in the log-removal round.
+        try {
+            const firstIssue = result.error.issues[0];
+            const botId = typeof value === "object" && value !== null ? (value as { bot?: { id?: unknown } }).bot?.id : undefined;
+            if (firstIssue?.path.length === 2 && firstIssue.path[0] === "bot" && firstIssue.path[1] === "id" && firstIssue.code === "invalid_string" && typeof botId === "string") {
+                console.error(JSON.stringify({ diag: "yaho-temp-bot-id", v: 1, temp: true, botId, stageCode: "S9_SCHEMA_BOT_ID_INVALID_STRING", ts: Number.isFinite(now.getTime()) ? now.toISOString() : new Date().toISOString(), dep: env.VERCEL_DEPLOYMENT_ID ?? null }));
+            }
+        } catch {}
         fail(schemaDiagCode(result.error.issues[0]) ?? C.S9_BODY_SCHEMA_INVALID);
     }
     const body = result.data;
