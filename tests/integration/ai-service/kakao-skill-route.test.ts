@@ -10,7 +10,7 @@ import { decide, GENERAL_HANDOFF } from "@/server/ai-service/guard-v2";
 import { loadGuardSnapshot } from "@/server/ai-service/guard-snapshot";
 import { settle } from "@/server/ai-service/ledger";
 import { classDigest, programDigest } from "@/server/ai-service/publication-digest";
-import { QUICK_REPLY_MENUS, quickReplySchema } from "@/server/ai-service/quick-replies";
+import { APPROVED_MESSAGE_TEXTS, QUICK_REPLY_MENUS, quickReplySchema } from "@/server/ai-service/quick-replies";
 import { createTools } from "@/server/ai-service/tools";
 import { realRequestPayload } from "@/tests/unit/ai-service/real-request-fixture";
 import { assertSafeE2eDatabaseUrls } from "../../e2e/support/db-safety";
@@ -62,7 +62,7 @@ async function expectText(response: Response) {
     expect(body.template.outputs[0].simpleText.text).toEqual(expect.any(String));
     expect(body.template.quickReplies).toHaveLength(6);
     expect(body.template.quickReplies.map((reply: unknown) => quickReplySchema.parse(reply))).toEqual(
-        QUICK_REPLY_MENUS.map(menu => ({ label: menu.label, action: "message", messageText: menu.label })),
+        QUICK_REPLY_MENUS.map(menu => ({ label: menu.label, action: "message", messageText: APPROVED_MESSAGE_TEXTS[menu.id]! })),
     );
     return body.template.outputs[0].simpleText.text as string;
 }

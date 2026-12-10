@@ -139,12 +139,12 @@ describe.sequential("P-3 mock issuance", () => {
     it("P-seam: 빈 레지스트리 거부 → spy 주입 발급 성공 → 복원 후 거부", async () => {
         const log = vi.spyOn(console, "log"); const warn = vi.spyOn(console, "warn"); const error = vi.spyOn(console, "error");
         const before = await nonceCount();
-        await expect(issueNonce(db, "PREVIEW", "PROGRAM_LIST")).rejects.toBeInstanceOf(ServiceDenied);
+        await expect(issueNonce(db, "PRODUCTION", "PROGRAM_LIST")).rejects.toBeInstanceOf(ServiceDenied);
         expect(await nonceCount()).toBe(before);
         const submission = await issueSynthetic();
         expect(await nonceCount()).toBe(before + 1);
         expect(await readNonce(db, "PREVIEW", submission.nonce)).toMatchObject({ environment: "PREVIEW", ...submission.binding, state: "ISSUED", version: 0 });
-        await expect(issueNonce(db, "PREVIEW", "PROGRAM_LIST")).rejects.toBeInstanceOf(ServiceDenied);
+        await expect(issueNonce(db, "PRODUCTION", "PROGRAM_LIST")).rejects.toBeInstanceOf(ServiceDenied);
         expect(await nonceCount()).toBe(before + 1);
         expect(log).not.toHaveBeenCalled(); expect(warn).not.toHaveBeenCalled(); expect(error).not.toHaveBeenCalled();
     });
